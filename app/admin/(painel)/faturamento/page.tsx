@@ -1,6 +1,6 @@
 import { requireRole } from '@/lib/auth/guard';
 import { listCosts, listPerfis, listOutcomes } from '@/lib/painel/store';
-import { fetchAppUsersAoVivo } from '@/lib/app-users';
+import { fetchAppUsersAoVivo, fetchUsoPorUsuario } from '@/lib/app-users';
 import { fetchGrupoTestePorUsuario } from '@/lib/teste-paywall';
 import {
   buildOverview,
@@ -11,15 +11,18 @@ import {
   custosDoMes,
   formatBRL,
   isPagante,
+  monthlyRevenueForUser,
   receitaBrutaDoMes,
   receitaBrutaTotal,
+  receitaLiquidaDoMes,
+  receitaLiquidaTotal,
   primeiroMesComReceita,
   taxaConversaoNascidos,
   taxaConversaoHint,
 } from '@/lib/metrics';
 import { DivergingBarChart, type DBar } from '@/components/admin/DivergingBarChart';
 import { AssinantesTable } from '@/components/admin/AssinantesTable';
-import { TAXA_LOJA, liquido } from '@/lib/precos';
+import { TEXTO_LIQUIDO, liquido, lojaDoSistema, type Loja } from '@/lib/precos';
 import { aedParaBrl, formatAED, TEXTO_CAMBIO } from '@/lib/cambio';
 import { PageHeader } from '@/components/admin/PageHeader';
 import { StatCard } from '@/components/admin/StatCard';
@@ -56,13 +59,18 @@ export default async function FaturamentoPage(props: { searchParams: Promise<{ m
   await requireRole('admin');
   const mes = mesValido(searchParams.mes);
 
-  const [users, custos, perfis, outcomes, grupoTeste] = await Promise.all([
+  const [users, custos, perfis, outcomes, grupoTeste, uso] = await Promise.all([
     fetchAppUsersAoVivo(),
     listCosts(),
     listPerfis(),
     listOutcomes(),
     fetchGrupoTestePorUsuario(),
+    fetchUsoPorUsuario(),
   ]);
+  // Líquido REAL (dono, 28/11/2026): cada conta com o fator da loja dela —
+  // Apple tira imposto + 15% (chega 74,3%); Google, por ora, 85%. Ver
+  // FATOR_LIQUIDO em lib/precos.ts.
+  const lojaDe = (u: AppUser): Loja => lojaDoSistema(uso.get(u.id)?.sistema);
 
   const m = buildOverview(users);
   // Despesas fixas ficam lançadas para os meses seguintes (Resend e Supabase
@@ -81,7 +89,7 @@ export default async function FaturamentoPage(props: { searchParams: Promise<{ m
   // Note que isto roda sobre `users`, não só sobre os pagantes de hoje: quem
   // cancelou depois de pagar ainda pôs dinheiro no caixa naquele mês.
   const receitaBruta = receitaBrutaDoMes(users, mes);
-  const receitaLiquida = liquido(receitaBruta);
+  const receitaLiquida = receitaLiquidaDoMes(users, mes, lojaDe);
   // Parceiros (influenciadores): comissão das cobranças do mês (competência),
   // a mesma conta da tela Repasses. Entra no lucro como mais um repasse.
   const parceirosConf = perfis.filter((p) => p.role === 'influencer').map((p) => ({ perfil: p, conf: repasseConfirmado(p, users) }));
@@ -95,13 +103,15 @@ export default async function FaturamentoPage(props: { searchParams: Promise<{ m
   // Acumulado desde a primeira cobrança até hoje. `buildPnL` sem mês soma
   // todas as despesas que recebe — por isso recebe só as até o mês atual.
   const receitaBrutaAcum = receitaBrutaTotal(users);
-  const receitaLiquidaAcum = liquido(receitaBrutaAcum);
+  const receitaLiquidaAcum = receitaLiquidaTotal(users, lojaDe);
   const pnlAcum = buildPnL(receitaLiquidaAcum, custosAteHoje, repassesAcum);
   const desdeMes = primeiroMesComReceita(users);
 
   // MRR continua existindo ao lado, como leitura de recorrência: é o que se
   // esperaria receber num mês típico, com o anual diluído.
-  const mrrLiquido = liquido(m.receitaMensalEstimada);
+  const mrrLiquido = users
+    .filter(isPagante)
+    .reduce((s, u) => s + liquido(monthlyRevenueForUser(u), lojaDe(u)), 0);
 
   const pagantes = users.filter(isPagante);
   // Pôs o cartão no teste da loja e ainda não pagou: não é assinante.
@@ -142,7 +152,7 @@ export default async function FaturamentoPage(props: { searchParams: Promise<{ m
     const chave = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
     const c = custosDoMes(custos, chave);
     // Despesas em AED → R$ antes de tirar da receita.
-    const resultado = liquido(receitaBrutaDoMes(users, chave)) - aedParaBrl(c.total);
+    const resultado = receitaLiquidaDoMes(users, chave, lojaDe) - aedParaBrl(c.total);
     seisMeses.push({
       label: d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', ''),
       value: resultado,
@@ -154,9 +164,7 @@ export default async function FaturamentoPage(props: { searchParams: Promise<{ m
     <>
       <PageHeader
         title="Faturamento e lucro"
-        subtitle={`Receita por caixa: conta o que a loja cobrou no mês. O anual entra inteiro no mês da compra e zera nos onze seguintes. Já descontados os ${Math.round(
-          TAXA_LOJA * 100
-        )}% que Apple e Google retêm. Despesas são lançadas em AED e convertidas para R$: ${TEXTO_CAMBIO}.`}
+        subtitle={`Receita por caixa: conta o que a loja cobrou no mês. O anual entra inteiro no mês da compra e zera nos onze seguintes. Líquido = o que chega ao Ninho: ${TEXTO_LIQUIDO}. Despesas são lançadas em AED e convertidas para R$: ${TEXTO_CAMBIO}.`}
         right={<MonthFilter value={mes} />}
       />
 
@@ -185,7 +193,7 @@ export default async function FaturamentoPage(props: { searchParams: Promise<{ m
         <StatCard
           label="Receita líquida"
           value={formatBRL(receitaLiquidaAcum)}
-          hint={`Após ${Math.round(TAXA_LOJA * 100)}% da loja`}
+          hint={`Bruto ${formatBRL(receitaBrutaAcum)} · imposto e taxa da loja já tirados`}
           accent
           icon={<IconCard />}
         />
@@ -224,7 +232,7 @@ export default async function FaturamentoPage(props: { searchParams: Promise<{ m
         <StatCard
           label="Receita líquida"
           value={formatBRL(receitaLiquida)}
-          hint={`Após ${Math.round(TAXA_LOJA * 100)}% da loja`}
+          hint={`Bruto ${formatBRL(receitaBruta)} · imposto e taxa da loja já tirados`}
           accent
           icon={<IconCard />}
         />
@@ -384,6 +392,7 @@ export default async function FaturamentoPage(props: { searchParams: Promise<{ m
       <AssinantesTable
         rows={pagantes}
         mes={mes}
+        lojas={Object.fromEntries(pagantes.map((u) => [u.id, lojaDe(u)]))}
         grupos={Object.fromEntries(
           pagantes.flatMap((u) => {
             const g = grupoTeste.get(u.id);

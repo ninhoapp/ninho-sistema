@@ -750,7 +750,7 @@ export default async function ConsultorPage(props: { searchParams: Promise<{ aba
       <>
         <div className="grid gap-4 sm:grid-cols-3">
           <Kpi rotulo={`Famílias pagaram (${nomeMes(mesAtual)}, R$)`} valor={brl(atual.bruto)} sub="preço cheio" />
-          <Kpi rotulo={`Lojas repassam (${nomeMes(mesAtual)}, R$)`} valor={brl(atual.liq)} sub="menos 15% da Apple ou do Google" />
+          <Kpi rotulo={`Lojas repassam (${nomeMes(mesAtual)}, R$)`} valor={brl(atual.liq)} sub="depois de imposto e taxa da loja" />
           <Kpi verde rotulo={`Fica com o Ninho (${nomeMes(mesAtual)}, R$)`} valor={brl(atual.fica)} sub={`depois de ${brl(atual.com)} de comissão`} />
         </div>
 
@@ -888,7 +888,7 @@ export default async function ConsultorPage(props: { searchParams: Promise<{ aba
             <div className="mt-3 flex flex-wrap gap-4 text-[11.5px] font-semibold text-ninho-cinza">
               <span><i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-sm bg-[#B9A6EC]" />Comissão dela</span>
               <span><i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-sm bg-[#4CAF74]" />Fica com o Ninho</span>
-              <span>&ldquo;de&rdquo; = o que as famílias dela renderam depois dos 15% da loja</span>
+              <span>&ldquo;de&rdquo; = o que as famílias dela renderam depois de imposto e taxa da loja</span>
             </div>
           </Card>
         </div>

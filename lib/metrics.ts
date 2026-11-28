@@ -18,6 +18,7 @@ import {
   type PlanoTier,
   type PlanoCiclo,
   type ComissaoPorPlano,
+  type Loja,
 } from '@/lib/precos';
 import { mesNoPainel } from '@/lib/dashboard-charts';
 import { aedParaBrl } from '@/lib/cambio';
@@ -125,6 +126,19 @@ export function receitaNoMes(u: AppUser, mes: string, hoje: Date = new Date()): 
 /** Receita bruta de caixa do mês, somando todas as contas. */
 export function receitaBrutaDoMes(users: AppUser[], mes: string, hoje: Date = new Date()): number {
   return users.reduce((s, u) => s + receitaNoMes(u, mes, hoje), 0);
+}
+
+/** Loja de cada conta (Apple ou Google), para o líquido certo de cada uma. */
+export type LojaDe = (u: AppUser) => Loja;
+
+/** Receita LÍQUIDA de caixa do mês: cada cobrança com o fator da loja dela. */
+export function receitaLiquidaDoMes(users: AppUser[], mes: string, lojaDe: LojaDe, hoje: Date = new Date()): number {
+  return users.reduce((s, u) => s + liquido(receitaNoMes(u, mes, hoje), lojaDe(u)), 0);
+}
+
+/** Receita LÍQUIDA de todo o período, com o fator da loja de cada conta. */
+export function receitaLiquidaTotal(users: AppUser[], lojaDe: LojaDe, hoje: Date = new Date()): number {
+  return users.reduce((s, u) => s + liquido(mesesComCobranca(u, hoje).length * priceForUser(u), lojaDe(u)), 0);
 }
 
 /**

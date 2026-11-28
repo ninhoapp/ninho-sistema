@@ -26,13 +26,15 @@ export interface MesPlano {
   ativos: number;
   /** MRR bruto em R$ (anual dividido por 12). */
   mrr: number;
-  /** Faturamento líquido do mês em R$ (caixa, depois dos 15% da loja). */
+  /** Faturamento líquido do mês em R$ (caixa, depois de imposto e taxa da loja: FATOR_LIQUIDO). */
   faturamentoLiq: number;
   bolsoAcumAed: number;
 }
 
 /** Câmbio usado na projeção: o mesmo do painel (lib/cambio.ts). */
 export { CAMBIO, BRL_POR_AED } from '@/lib/cambio';
+import { BRL_POR_AED } from '@/lib/cambio';
+import { FATOR_LIQUIDO } from '@/lib/precos';
 
 /** Verba de nov/2026 definida pelo dono em 24/10/2026 (1.500 do bolso + ~700 do faturamento de out). */
 export const VERBA_NOV_AED = 2200;
@@ -52,12 +54,6 @@ export const CENARIO_COR: Record<Cenario, string> = {
   otimista: '#4CAF74',
 };
 
-/** Mês em que o faturamento do mês passa de 1.500 AED (a verba se paga sozinha). */
-export const SE_PAGA: Record<Cenario, string | null> = {
-  pessimista: '2027-06',
-  base: '2027-02',
-  otimista: '2026-12',
-};
 
 export const PREMISSAS: { nome: string; pessimista: string; base: string; otimista: string; origem: string }[] = [
   { nome: 'Custo por assinante Apple (hoje)', pessimista: 'US$ 11,68', base: 'US$ 9,00', otimista: 'US$ 7,19', origem: 'Apple Basic, set–out' },
@@ -69,7 +65,7 @@ export const PREMISSAS: { nome: string; pessimista: string; base: string; otimis
   { nome: 'Orgânicos por mês', pessimista: '1', base: '3', otimista: '5', origem: 'premissa' },
 ];
 
-export const PLANO: Record<Cenario, MesPlano[]> = {
+const PLANO_GERADO: Record<Cenario, MesPlano[]> = {
   pessimista: [
     { mes: '2026-11', verbaAed: 2200, appleAed: 1323, metaAed: 777, criativoAed: 100, instalacoes: 1097, novos: 34, novosAcum: 34, ativos: 60, mrr: 668, faturamentoLiq: 696, bolsoAcumAed: 1500 },
     { mes: '2026-12', verbaAed: 1969, appleAed: 1240, metaAed: 728, criativoAed: 0, instalacoes: 1045, novos: 33, novosAcum: 67, ativos: 88, mrr: 984, faturamentoLiq: 944, bolsoAcumAed: 3000 },
@@ -119,3 +115,31 @@ export const PLANO: Record<Cenario, MesPlano[]> = {
     { mes: '2027-12', verbaAed: 23145, appleAed: 14581, metaAed: 8564, criativoAed: 0, instalacoes: 12231, novos: 613, novosAcum: 3782, ativos: 3443, mrr: 39789, faturamentoLiq: 40985, bolsoAcumAed: 12000 },
   ],
 };
+
+/**
+ * Líquido real (dono, 28/11/2026): a tabela acima foi gerada com 85% (só a
+ * comissão da loja). Na Apple chegam 74,3% (imposto + 15%), então o
+ * faturamento líquido do plano passa pelo mesmo fator do painel, e plano e
+ * real ficam na mesma régua. O resto da tabela (verba, instalações, novos)
+ * NÃO foi refeito: pela regra da verba (100% do líquido de M−1), a verba do
+ * plano também cairia. Para isso, refazer a projeção no script do modelo.
+ */
+const FATOR_GERADO = 0.85;
+
+export const PLANO: Record<Cenario, MesPlano[]> = Object.fromEntries(
+  (Object.keys(PLANO_GERADO) as Cenario[]).map((c) => [
+    c,
+    PLANO_GERADO[c].map((m) => ({
+      ...m,
+      faturamentoLiq: Math.round((m.faturamentoLiq / FATOR_GERADO) * FATOR_LIQUIDO.apple),
+    })),
+  ]),
+) as Record<Cenario, MesPlano[]>;
+
+/** Mês em que o faturamento do mês passa de 1.500 AED (a verba se paga sozinha). */
+export const SE_PAGA: Record<Cenario, string | null> = Object.fromEntries(
+  (Object.keys(PLANO) as Cenario[]).map((c) => [
+    c,
+    PLANO[c].find((m) => m.faturamentoLiq >= 1500 * BRL_POR_AED)?.mes ?? null,
+  ]),
+) as Record<Cenario, string | null>;

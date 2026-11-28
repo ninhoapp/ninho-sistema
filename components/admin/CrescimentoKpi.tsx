@@ -208,7 +208,7 @@ export function CrescimentoKpi({
           real={r?.faturamentoLiq ?? null}
           plano={p?.faturamentoLiq ?? null}
           formatar={brl0}
-          nota="Caixa do mês, depois dos 15% da loja. A Apple paga no dia 1 do mês seguinte."
+          nota="Caixa do mês, depois de imposto e taxa da loja (Apple: chega 74,3%). A Apple paga no dia 1 do mês seguinte."
         />
         <MetaCard
           {...ref}
@@ -359,7 +359,7 @@ export function CrescimentoKpi({
           <p><strong>Regra de verba</strong>: {aed(BOLSO_AED)} do bolso por mês até jun/27 + 100% do faturamento líquido do mês anterior. De jul/27 em diante, só o faturamento.</p>
           <p><strong>Novembro/26</strong>: {aed(VERBA_NOV_AED)}, valor definido pelo dono.</p>
           <p><strong>Divisão da verba</strong>: criativo de 100 AED a cada 2 meses; o resto vai 63% para a Apple e 37% para a Meta.</p>
-          <p><strong>Preços</strong>: Brasil (Básico R$ 9,90 / 89,90; Premium R$ 14,90 / 129,90); a loja fica com 15%. EUA fora do plano.</p>
+          <p><strong>Preços</strong>: Brasil (Básico R$ 9,90 / 89,90; Premium R$ 14,90 / 129,90); na Apple chegam 74,3% (imposto + 15%). EUA fora do plano.</p>
           <p><strong>Partida</strong>: 27 assinantes pagando em 23/10/2026.</p>
           <p><strong>Câmbio</strong>: 1 US$ = {CAMBIO.aedPorUsd.toLocaleString('pt-BR', { maximumFractionDigits: 4 })} AED = R$ {CAMBIO.brlPorUsd.toLocaleString('pt-BR')} ({CAMBIO.data}); 1 AED = R$ {BRL_POR_AED.toFixed(2).replace('.', ',')}.</p>
         </div>
@@ -372,7 +372,7 @@ export function CrescimentoKpi({
         <p><strong>Assinantes novos</strong>: primeira compra verificada no mês (fuso de Dubai).</p>
         <p><strong>Acumulados c/ churn</strong>: quem paga no fim do mês (já tira quem cancelou).</p>
         <p><strong>MRR</strong> (R$): mensais + anuais ÷ 12, antes da loja.</p>
-        <p><strong>Faturamento líquido</strong> (R$): o que a loja cobrou no mês (o anual entra inteiro), menos 15%. A Apple paga no dia 1 do mês seguinte.</p>
+        <p><strong>Faturamento líquido</strong> (R$): o que a loja cobrou no mês (o anual entra inteiro), menos imposto e taxa da loja (na Apple chegam 74,3%). A Apple paga no dia 1 do mês seguinte.</p>
         <p><strong>Custo por assinante</strong> (AED): marketing do mês ÷ assinantes novos. Apple = confirmados pela Apple; Meta = melhor caso (o real é maior).</p>
         <p><strong>Cores dos cards</strong>: verde no plano ou melhor; amarelo perto (80–99%, ou custo até 20% acima); vermelho longe.</p>
         <p><strong>Bolso acum.</strong> (AED): quanto o dono já colocou do próprio bolso.</p>

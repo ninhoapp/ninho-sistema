@@ -12,7 +12,7 @@ import {
   type Situacao,
 } from '@/lib/teste-paywall-formato';
 import { ORIGEM_LABEL, ORIGENS } from '@/lib/origem';
-import { brl, liquido, PLANO_LABEL, TAXA_LOJA } from '@/lib/precos';
+import { brl, liquido, PLANO_LABEL, TEXTO_LIQUIDO, type Loja } from '@/lib/precos';
 import { TESTE_STYLE } from '@/components/admin/GrupoTesteEstilo';
 import { OrigemPill, TabelaPessoas, type Coluna } from '@/components/admin/TabelaPessoas';
 
@@ -120,24 +120,28 @@ function rotuloDia(dia: string, hoje: string, amanha: string): string {
 /**
  * Previsão de quanto entra por dia se ninguém cancelar (pedido do dono,
  * 28/11/2026): todo mundo que está nos 7 dias grátis da loja agora, somado
- * pelo dia da 1ª cobrança. Bruto = preço de tabela; líquido = sem os 15% da
+ * pelo dia da 1ª cobrança. Bruto = preço de tabela; líquido = o que chega depois de imposto e taxa da
  * loja. Cartão recusado fica numa linha à parte: a loja segue tentando e pode
  * entrar a qualquer dia.
  */
+/** Grupo A recebe só Android desde a migration 00141; o resto é iPhone. */
+const lojaDoCartao = (c: Cartao): Loja => (c.grupo === 'A' ? 'google' : 'apple');
+
 function PrevisaoPorDia({ lista }: { lista: Cartao[] }) {
   const agora = Date.now();
   const hoje = diaDubai(new Date(agora).toISOString());
   const amanha = diaDubai(new Date(agora + 86400000).toISOString());
 
-  const porDia = new Map<string, { n: number; bruto: number; planos: Map<string, number> }>();
+  const porDia = new Map<string, { n: number; bruto: number; liq: number; planos: Map<string, number> }>();
   for (const c of lista) {
     if (situacao(c, agora) !== 'gratis' || !c.cobranca_em) continue;
     const valor = valorCartao(c).valor;
     if (valor <= 0) continue;
     const dia = diaDubai(c.cobranca_em);
-    const linha = porDia.get(dia) ?? { n: 0, bruto: 0, planos: new Map<string, number>() };
+    const linha = porDia.get(dia) ?? { n: 0, bruto: 0, liq: 0, planos: new Map<string, number>() };
     linha.n += 1;
     linha.bruto += valor;
+    linha.liq += liquido(valor, lojaDoCartao(c));
     const plano = c.plano ? `${PLANO_LABEL[c.plano]} ${c.ciclo ?? ''}`.trim() : 'sem plano';
     linha.planos.set(plano, (linha.planos.get(plano) ?? 0) + 1);
     porDia.set(dia, linha);
@@ -145,15 +149,17 @@ function PrevisaoPorDia({ lista }: { lista: Cartao[] }) {
   const dias = [...porDia.entries()].sort(([a], [b]) => a.localeCompare(b));
   const recusados = lista.filter((c) => situacao(c, agora) === 'recusado');
   const brutoRecusado = recusados.reduce((s, c) => s + valorCartao(c).valor, 0);
+  const liqRecusado = recusados.reduce((s, c) => s + liquido(valorCartao(c).valor, lojaDoCartao(c)), 0);
   const totalN = dias.reduce((s, [, l]) => s + l.n, 0);
   const totalBruto = dias.reduce((s, [, l]) => s + l.bruto, 0);
+  const totalLiq = dias.reduce((s, [, l]) => s + l.liq, 0);
 
   return (
     <div className="mb-8">
       <h2 className="mb-1 text-base font-bold text-ninho-grafite">Previsão de cobranças por dia</h2>
       <p className="mb-3 text-xs text-ninho-cinza">
         Quem está nos 7 dias grátis agora, pelo dia da 1ª cobrança (fuso de Dubai), se ninguém cancelar. Bruto = preço de
-        tabela; líquido = sem os {Math.round(TAXA_LOJA * 100)}% da loja.
+        tabela; líquido = o que chega ao Ninho ({TEXTO_LIQUIDO}).
       </p>
       {dias.length === 0 && recusados.length === 0 ? (
         <div className="rounded-2xl border border-ninho-borda bg-white p-6 text-center text-sm text-ninho-cinza">
@@ -181,7 +187,7 @@ function PrevisaoPorDia({ lista }: { lista: Cartao[] }) {
                   </td>
                   <td className="whitespace-nowrap px-4 py-2.5 text-right tabular-nums">{brl(l.bruto)}</td>
                   <td className="whitespace-nowrap px-4 py-2.5 text-right font-semibold tabular-nums text-ninho-roxo-escuro">
-                    {brl(liquido(l.bruto))}
+                    {brl(l.liq)}
                   </td>
                 </tr>
               ))}
@@ -192,7 +198,7 @@ function PrevisaoPorDia({ lista }: { lista: Cartao[] }) {
                   <td className="px-4 py-2.5 text-xs text-ninho-cinza">pode entrar a qualquer dia, ou não entrar</td>
                   <td className="whitespace-nowrap px-4 py-2.5 text-right tabular-nums">{brl(brutoRecusado)}</td>
                   <td className="whitespace-nowrap px-4 py-2.5 text-right tabular-nums text-ninho-cinza">
-                    {brl(liquido(brutoRecusado))}
+                    {brl(liqRecusado)}
                   </td>
                 </tr>
               )}
@@ -204,7 +210,7 @@ function PrevisaoPorDia({ lista }: { lista: Cartao[] }) {
                 <td className="px-4 py-2.5 text-xs text-ninho-cinza">sem os cartões recusados</td>
                 <td className="whitespace-nowrap px-4 py-2.5 text-right font-semibold tabular-nums">{brl(totalBruto)}</td>
                 <td className="whitespace-nowrap px-4 py-2.5 text-right font-bold tabular-nums text-ninho-roxo-escuro">
-                  {brl(liquido(totalBruto))}
+                  {brl(totalLiq)}
                 </td>
               </tr>
             </tfoot>

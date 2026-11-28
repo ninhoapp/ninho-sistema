@@ -161,7 +161,7 @@ export default async function VisaoGeralPage() {
         <div className="rounded-2xl border border-ninho-borda bg-white p-5">
           <h2 className="mb-4 text-base font-bold text-ninho-grafite">Resumo do mês</h2>
           <div className="grid grid-cols-2 gap-3">
-            <Mini label="Receita líquida" value={formatBRL(receitaLiquida)} hint="Após 15% da loja" />
+            <Mini label="Receita líquida" value={formatBRL(receitaLiquida)} hint="Depois de imposto e taxa da loja" />
             <Mini label="Custos" value={formatAED(c.total)} hint={`${mes} · ≈ ${formatBRL(aedParaBrl(c.total))}`} />
             <Mini label="Fixos" value={formatAED(c.fixos)} />
             <Mini label="Variáveis" value={formatAED(c.variaveis)} />

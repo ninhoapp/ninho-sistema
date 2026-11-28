@@ -83,15 +83,34 @@ export const DESCONTO_ANUAL_PCT = Math.round(
   (ECONOMIA_ANUAL / (PRECO_MENSAL * 12)) * 100
 );
 
-// Taxa que Apple/Google retêm por venda (Small Business Program). Todo campo
-// de "receita" do painel usa o valor LÍQUIDO (depois dessa taxa) — é o que o
-// Ninho de fato recebe.
-export const TAXA_LOJA = 0.15;
+// Quanto de cada venda CHEGA ao Ninho, por loja. Todo campo de "receita
+// líquida" do painel passa por aqui; não espalhe estes números.
+//
+// Apple (Brasil): a Apple tira os impostos do preço ANTES da comissão de 15%
+// (Small Business Program). Conferido no Sales Summary da Apple, coluna
+// Developer Proceeds ÷ Customer Price (28/11/2026): Básico mensal 9,90 → 7,35;
+// Premium mensal 14,90 → 11,07; Básico anual 89,90 → 66,77; anual com código
+// 69,90 → 51,91. Todos dão 74,2% a 74,3%. Antes o painel usava 85%.
+//
+// Google Play (Brasil): ainda NÃO conferido num relatório do Play. Por ora só
+// a comissão de 15% (85%). Se o relatório de ganhos do Play mostrar imposto
+// retido, troque aqui.
+export type Loja = 'apple' | 'google';
+export const FATOR_LIQUIDO: Record<Loja, number> = { apple: 0.743, google: 0.85 };
+export const LOJA_LABEL: Record<Loja, string> = { apple: 'App Store', google: 'Google Play' };
 
-/** Valor líquido pro Ninho depois da taxa da loja (Apple/Google). */
-export function liquido(valorBruto: number): number {
-  return valorBruto * (1 - TAXA_LOJA);
+/** Loja de cada conta pelo aparelho dela. Sem aparelho conhecido: Apple. */
+export function lojaDoSistema(sistema: string | null | undefined): Loja {
+  return sistema === 'android' ? 'google' : 'apple';
 }
+
+/** Valor que chega ao Ninho depois de imposto e taxa da loja. Sem loja: Apple. */
+export function liquido(valorBruto: number, loja: Loja = 'apple'): number {
+  return valorBruto * FATOR_LIQUIDO[loja];
+}
+
+/** Texto curto para dicas de tela: "chega 74,3% na Apple, 85% no Google". */
+export const TEXTO_LIQUIDO = `chega ${String(FATOR_LIQUIDO.apple * 100).replace('.', ',')}% na Apple (imposto + 15%) e ${FATOR_LIQUIDO.google * 100}% no Google`;
 
 export type PlanoKey = 'basico-mensal' | 'basico-anual' | 'premium-mensal' | 'premium-anual';
 

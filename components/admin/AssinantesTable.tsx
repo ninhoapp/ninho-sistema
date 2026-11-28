@@ -15,7 +15,7 @@ import {
   cicloDoUsuario,
   receitaNoMes,
 } from '@/lib/metrics';
-import { liquido, TAXA_LOJA } from '@/lib/precos';
+import { FATOR_LIQUIDO, LOJA_LABEL, TEXTO_LIQUIDO, liquido, type Loja } from '@/lib/precos';
 import { ORIGEM_COR, ORIGEM_LABEL } from '@/lib/origem';
 import type { GrupoTeste } from '@/lib/teste-paywall';
 import { TESTE_STYLE } from '@/components/admin/GrupoTesteEstilo';
@@ -62,16 +62,19 @@ function grupoDica(t: GrupoTeste | undefined): string {
  *                        cliente por cobrança (anual = o ano inteiro). BRUTO,
  *                        porque é o preço anunciado.
  *   "Entrou (líquido)" = o que de fato caiu pra você no mês selecionado: valor
- *                        cheio da cobrança menos a taxa da loja, e R$ 0,00 nos
+ *                        cheio da cobrança menos imposto e taxa da loja, e R$ 0,00 nos
  *                        meses sem cobrança. É esta coluna que soma no caixa.
  */
 export function AssinantesTable({
   rows,
   mes,
   grupos,
+  lojas,
 }: {
   rows: AppUser[];
   mes: string;
+  /** Loja de cada conta (pelo aparelho). Quem não está aqui conta como Apple. */
+  lojas: Record<string, Loja>;
   /** Grupo do teste de paywall por conta; quem não está aqui não tem grupo. */
   grupos: Record<string, GrupoTeste>;
 }) {
@@ -84,7 +87,8 @@ export function AssinantesTable({
   );
 
   // Caixa LÍQUIDO da conta no mês — já sem a taxa da loja.
-  const entrouLiquido = (u: AppUser) => liquido(receitaNoMes(u, mes));
+  const lojaDe = (u: AppUser): Loja => lojas[u.id] ?? 'apple';
+  const entrouLiquido = (u: AppUser) => liquido(receitaNoMes(u, mes), lojaDe(u));
 
   /** Texto de cada coluna. Precisa bater EXATAMENTE com o que a célula mostra,
    *  senão o usuário marca um valor no filtro e some linha que estava na tela. */
@@ -303,7 +307,7 @@ export function AssinantesTable({
                       }`}
                       title={
                         caixa > 0
-                          ? `Cobrança de ${formatBRL(receitaNoMes(u, mes))} menos ${Math.round(TAXA_LOJA * 100)}% da loja`
+                          ? `Cobrança de ${formatBRL(receitaNoMes(u, mes))} na ${LOJA_LABEL[lojaDe(u)]}: chega ${String(FATOR_LIQUIDO[lojaDe(u)] * 100).replace('.', ',')}%`
                           : `Sem cobrança em ${mes} — ${anual ? 'o anual cobra uma vez por ano' : 'assinou depois, ou a próxima cobrança ainda não chegou'}`
                       }
                     >
@@ -339,8 +343,8 @@ export function AssinantesTable({
       <p className="mt-3 text-xs text-ninho-cinza">
         Toda coluna ordena (clique no título: crescente → decrescente → sem ordem), filtra (seta ▾) e muda de largura (arraste a borda do cabeçalho).{' '}
         <strong>Valor cobrado</strong> é o preço de tabela, o que sai do cartão do cliente — no
-        anual, o ano inteiro. <strong>Entrou</strong> é o que caiu pra você no mês: a cobrança menos
-        os {Math.round(TAXA_LOJA * 100)}% da loja, e R$ 0,00 nos meses sem cobrança.{' '}
+        anual, o ano inteiro. <strong>Entrou</strong> é o que caiu pra você no mês: o que chega
+        depois de imposto e taxa da loja ({TEXTO_LIQUIDO}), e R$ 0,00 nos meses sem cobrança.{' '}
         <strong>Assinou em</strong> vem da primeira compra verificada, não da data de cadastro.{' '}
         <strong>Origem</strong>: Apple Ads é confirmado pela Apple (o número é a campanha); o resto é
         o que a pessoa respondeu no cadastro.{' '}
