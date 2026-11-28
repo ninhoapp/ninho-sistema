@@ -35,7 +35,6 @@ export const metadata: Metadata = {
     url: `${SITE_URL}/landing`,
     siteName: 'Ninho',
     locale: 'pt_BR',
-    images: [{ url: '/app/home.webp', width: 600, height: 1303, alt: 'Tela inicial do app Ninho' }],
   },
   twitter: { card: 'summary_large_image', title: TITULO, description: DESCRICAO },
 };

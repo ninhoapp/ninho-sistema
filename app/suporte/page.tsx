@@ -4,10 +4,11 @@ import { DIAS_TRIAL, PRECO_MENSAL, PRECO_ANUAL, numeroBr } from '@/lib/precos';
 
 export const metadata: Metadata = {
   title: 'Suporte — Ninho',
-  description: 'Central de ajuda do Ninho — dúvidas frequentes e como falar com a gente.',
+  description: 'Central de ajuda do Ninho, o app de rotina do bebê: assinatura, teste grátis, cuidadores, restaurar compra, cancelar e como falar com a gente.',
+  alternates: { canonical: `${SITE_URL}/suporte` },
   openGraph: {
     title: 'Suporte — Ninho',
-    description: 'Central de ajuda do Ninho — dúvidas frequentes e como falar com a gente.',
+    description: 'Central de ajuda do Ninho, o app de rotina do bebê: assinatura, teste grátis, cuidadores, restaurar compra, cancelar e como falar com a gente.',
     type: 'website',
     url: `${SITE_URL}/suporte`,
   },
