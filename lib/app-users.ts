@@ -718,33 +718,28 @@ interface UsoRow {
 }
 
 /**
- * Linhas cruas do RPC, com o mesmo cache curto de fetchAppUsers (60s). O RPC
- * é a leitura mais pesada do painel e roda uma vez por página de 1.000
- * linhas; sem cache, cada visita a Usuários ativos esperava por ele inteiro.
- * Guarda o array (não o Map: o cache serializa em JSON). Erro sobe como
- * exceção para não ficar 60s em cache uma tabela vazia.
+ * O uso de todo mundo numa chamada só (migration 00200: get_uso_por_usuario_json).
+ * Antes o painel paginava a RPC de 1.000 em 1.000 e o banco rodava a função
+ * inteira a cada página: ~4,3 s × 3 = 13 s, o grosso da lentidão de
+ * Faturamento, Visão geral e Usuários ativos (medido em 30/11/2026). Se a
+ * 00200 ainda não foi aplicada, volta a paginar a antiga.
  */
-const lerUsoRows = cacheCompacto(
-  async (): Promise<UsoRow[]> => {
-    // RPC que devolve tabela também para em 1.000 linhas: pagina igual às outras.
-    const { data, error } = await lerTudo<UsoRow>('get_uso_por_usuario', (de, ate) =>
-      appDb().rpc('get_uso_por_usuario').order('profile_id').range(de, ate),
-    );
-    if (error) throw new Error(error.message);
-    return data;
-  },
-  ['uso-por-usuario-v2'],
-  { revalidate: 600 },
-);
-
-/** Mesma leitura do RPC, sem cache (Usuários ativos: número de hoje sempre atual). */
 async function lerUsoRowsAgora(): Promise<UsoRow[]> {
+  const sb = appDb();
+  const json = await sb.rpc('get_uso_por_usuario_json');
+  if (!json.error && Array.isArray(json.data)) return json.data as UsoRow[];
   const { data, error } = await lerTudo<UsoRow>('get_uso_por_usuario', (de, ate) =>
-    appDb().rpc('get_uso_por_usuario').order('profile_id').range(de, ate),
+    sb.rpc('get_uso_por_usuario').order('profile_id').range(de, ate),
   );
   if (error) throw new Error(error.message);
   return data;
 }
+
+/**
+ * Mesma leitura, guardada 10 min entre visitas. Erro sobe como exceção para
+ * não guardar uma tabela vazia.
+ */
+const lerUsoRows = cacheCompacto(lerUsoRowsAgora, ['uso-por-usuario-v3'], { revalidate: 600 });
 
 export async function fetchUsoPorUsuario(opts: { aoVivo?: boolean } = {}): Promise<Map<string, UsoUsuario>> {
   const map = new Map<string, UsoUsuario>();

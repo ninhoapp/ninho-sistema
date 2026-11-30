@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { conferirSenhaDoAdmin, requireSession, requireSessionAtiva } from '@/lib/auth/guard';
 import { signOut } from '@/app/admin/actions';
 import { AdminLogo } from '@/components/admin/AdminLogo';
@@ -83,7 +84,13 @@ export default async function PainelLayout({ children }: { children: React.React
             <SidebarNav role={session.role} />
             {consultora && <SeletorIdioma atual={idioma} className="mt-2 border-t border-ninho-borda px-3 pt-2 sm:hidden" />}
           </details>
-          {session.role === 'admin' && <AlertaAtendimento />}
+          {/* As faixas de aviso leem o banco: carregam à parte, sem segurar a
+              página (painel lento, dono 30/11/2026). */}
+          {session.role === 'admin' && (
+            <Suspense fallback={null}>
+              <AlertaAtendimento />
+            </Suspense>
+          )}
           {session.role === 'admin' && <SetorTabs />}
           {children}
         </main>
