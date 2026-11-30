@@ -39,7 +39,10 @@ function faltaTexto(c: Cartao): string {
 }
 
 const COLUNAS_CARTAO: Coluna<CartaoLinha>[] = [
+  // Ordem pedida pelo dono (30/11/2026): nome, pôs o cartão, uso, falta e
+  // valor antes da cobrança; grupo e origem no fim.
   { key: 'nome', label: 'Nome', largura: 160, valor: (c) => c.nome ?? 'sem nome', className: 'font-medium text-ninho-grafite' },
+  { key: 'cartao', label: 'Pôs o cartão', largura: 120, valor: (c) => quandoDubai(cartaoEm(c)), ordem: (c) => cartaoEm(c) },
   {
     key: 'dias', label: 'Dias de uso', largura: 110, numerica: true,
     valor: (c) => String(c.diasUso), ordem: (c) => c.diasUso,
@@ -49,6 +52,20 @@ const COLUNAS_CARTAO: Coluna<CartaoLinha>[] = [
     key: 'registros', label: 'Lançamentos', largura: 135, numerica: true,
     valor: (c) => String(c.registros), ordem: (c) => c.registros,
     className: (c) => (c.registros === 0 ? 'font-semibold text-state-danger' : ''),
+  },
+  {
+    key: 'falta', label: 'Falta', largura: 90, numerica: true,
+    valor: faltaTexto, ordem: falta,
+    className: (c) => {
+      const d = falta(c);
+      return d != null && d <= 2 ? 'font-semibold text-ninho-roxo-escuro' : '';
+    },
+  },
+  {
+    key: 'valor', label: 'Valor', largura: 150,
+    valor: (c) => valorCartao(c).texto,
+    ordem: (c) => valorCartao(c).valor,
+    className: (c) => (c.renova === false && !c.pagou ? 'text-ninho-cinza' : ''),
   },
   {
     key: 'cobranca', label: 'Cobrança', largura: 120,
@@ -66,21 +83,6 @@ const COLUNAS_CARTAO: Coluna<CartaoLinha>[] = [
       </span>
     ),
   },
-  {
-    key: 'falta', label: 'Falta', largura: 90, numerica: true,
-    valor: faltaTexto, ordem: falta,
-    className: (c) => {
-      const d = falta(c);
-      return d != null && d <= 2 ? 'font-semibold text-ninho-roxo-escuro' : '';
-    },
-  },
-  {
-    key: 'valor', label: 'Valor', largura: 150,
-    valor: (c) => valorCartao(c).texto,
-    ordem: (c) => valorCartao(c).valor,
-    className: (c) => (c.renova === false && !c.pagou ? 'text-ninho-cinza' : ''),
-  },
-  { key: 'cartao', label: 'Pôs o cartão', largura: 120, valor: (c) => quandoDubai(cartaoEm(c)), ordem: (c) => cartaoEm(c) },
   {
     key: 'grupo', label: 'Grupo', largura: 95,
     valor: (c) => c.grupo ?? '—',
