@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import type { Role } from '@/lib/auth/session';
-import { MENU_ADMIN, grupoDe } from '@/lib/empresa/menu';
+import { MENU_ADMIN, abasDo, entradaDo, grupoDe } from '@/lib/empresa/menu';
 import { itensConta } from '@/components/consultoras/ContaMenu';
 import { useIdioma } from '@/components/consultoras/IdiomaConsultora';
 import { textos, type Idioma } from '@/lib/i18n-consultora';
@@ -116,26 +116,27 @@ export function SidebarNav({ role }: { role: Role }) {
       <Link href="/admin/empresa" className={item(pathname === '/admin/empresa')}>O prédio</Link>
       {MENU_ADMIN.map((g) => {
         const aberto = atual?.id === g.id;
+        const abas = abasDo(g);
+        const entrada = entradaDo(g);
         const cabeca = (
           <span className="flex items-center gap-2">
             <i className="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: g.cor }} />
             {g.nome}
-            {g.abas.length > 0 && <span className="ml-auto text-[11px] font-normal text-ninho-cinza">{g.abas.length}</span>}
+            {abas.length > 0 && <span className="ml-auto text-[11px] font-normal text-ninho-cinza">{abas.length}</span>}
           </span>
         );
         return (
           <div key={g.id} className="mt-1">
-            {/* Grupo sem página de equipe (Parcerias) abre a 1ª aba dele. Antes era um
-                texto sem link, e as abas só apareciam quando já se estava dentro do grupo:
-                não havia como chegar em Parceiros ou Consultoras pelo menu. */}
-            {g.equipe || g.abas.length ? (
-              <Link href={(g.equipe ?? g.abas[0].href)} className={item(pathname === g.equipe)}>{cabeca}</Link>
+            {/* O setor abre na aba principal (a 1ª); a Equipe é a última aba
+                (pedido do dono, 30/11/2026). */}
+            {entrada ? (
+              <Link href={entrada} className={item(false)}>{cabeca}</Link>
             ) : (
               <p className="px-3 py-2 text-sm font-medium text-ninho-cinza">{cabeca}</p>
             )}
-            {(aberto || g.id === 'conta') && g.abas.length > 0 && (
+            {(aberto || g.id === 'conta') && abas.length > 0 && (
               <div className="ml-4 flex flex-col gap-0.5 border-l border-ninho-borda pl-2">
-                {g.abas.map((a) => (
+                {abas.map((a) => (
                   <Link key={a.href} href={a.href} className={item(pathname === a.href)}>{a.label}</Link>
                 ))}
               </div>

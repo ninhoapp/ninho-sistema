@@ -139,7 +139,7 @@ export async function fetchTestePaywall(): Promise<TestePaywall> {
   const sb = appDb();
   // Uma leitura só da view de participantes (era uma 2ª só para contar quem
   // ficou fora do sorteio): cada leitura dela refaz as subconsultas por pessoa.
-  const [cfg, res, dia, lib] = await Promise.all([
+  const [cfg, res, dia] = await Promise.all([
     // '*': a coluna modo só existe depois da 00100.
     sb.from('teste_paywall_config').select('*').limit(1).maybeSingle(),
     sb.from('teste_paywall_resumo').select('*'),
@@ -153,11 +153,15 @@ export async function fetchTestePaywall(): Promise<TestePaywall> {
         .order('profile_id')
         .range(de, ate),
     ),
-    sb.from('teste_paywall_liberados').select('*').order('liberado_em', { ascending: false }),
   ]);
   for (const r of [cfg, res, dia]) {
     if (r.error) throw new Error(`Teste de paywall: ${r.error.message}`);
   }
+  // Depois do resumo, não junto (30/11/2026): as duas views contam os
+  // registros de cada pessoa em activities e, lidas ao mesmo tempo, passavam
+  // dos 8 s da API ("statement timeout", tela caía). A migration 00199 do
+  // Ninho-expo põe o índice que resolve na raiz.
+  const lib = await sb.from('teste_paywall_liberados').select('*').order('liberado_em', { ascending: false });
 
   const resumo = Object.fromEntries(GRUPOS.map((g) => [g, vazio(g)])) as Record<Grupo, ResumoGrupo>;
   for (const r of res.data ?? []) {

@@ -381,8 +381,27 @@ function textoStatus(t: Awaited<ReturnType<typeof fetchTestePaywallGuardado>>): 
   }`;
 }
 
+/** Uma parte que falha mostra o motivo no lugar dela, em vez de derrubar a
+ *  tela inteira com "This page couldn't load" (dono, 30/11/2026). */
+function ErroParte({ parte, e }: { parte: string; e: unknown }) {
+  const msg = e instanceof Error ? e.message : String(e);
+  console.error(`[teste-paywall] ${parte}:`, msg);
+  return (
+    <div className="mb-8">
+      <Notice tone="warn">
+        Não consegui carregar {parte}: {msg}. Recarregue a página em alguns segundos.
+      </Notice>
+    </div>
+  );
+}
+
 async function SeloStatus() {
-  const t = await fetchTestePaywallGuardado();
+  let t: Awaited<ReturnType<typeof fetchTestePaywallGuardado>>;
+  try {
+    t = await fetchTestePaywallGuardado();
+  } catch {
+    return null;
+  }
   return (
     <span
       className={`inline-block rounded-full px-3 py-1.5 text-xs font-semibold ${
@@ -396,7 +415,13 @@ async function SeloStatus() {
 
 /** Topo: cartões, previsão por dia e tabela. Os cartões são lidos na hora. */
 async function Topo() {
-  const [cartoes, uso, t] = await Promise.all([fetchCartoes(), fetchUsoPorUsuario(), fetchTestePaywallGuardado()]);
+  let dados: [Awaited<ReturnType<typeof fetchCartoes>>, Awaited<ReturnType<typeof fetchUsoPorUsuario>>, Awaited<ReturnType<typeof fetchTestePaywallGuardado>>];
+  try {
+    dados = await Promise.all([fetchCartoes(), fetchUsoPorUsuario(), fetchTestePaywallGuardado()]);
+  } catch (e) {
+    return <ErroParte parte="os cartões" e={e} />;
+  }
+  const [cartoes, uso, t] = dados;
   const linhasCartao: CartaoLinha[] = cartoes.map((c) => {
     const u = uso.get(c.profile_id);
     return { ...c, diasUso: Math.max(u?.diasAbertura ?? 0, u?.diasRegistro ?? 0) };
@@ -437,7 +462,13 @@ export default async function TestePaywallPage() {
 }
 
 async function ConversaoEHistorico() {
-  const [t, continuidade] = await Promise.all([fetchTestePaywallGuardado(), fetchContinuidadeGuardada()]);
+  let dados: [Awaited<ReturnType<typeof fetchTestePaywallGuardado>>, Awaited<ReturnType<typeof fetchContinuidadeGuardada>>];
+  try {
+    dados = await Promise.all([fetchTestePaywallGuardado(), fetchContinuidadeGuardada()]);
+  } catch (e) {
+    return <ErroParte parte="a conversão e o histórico" e={e} />;
+  }
+  const [t, continuidade] = dados;
   const { A, B, C } = t.resumo;
   const total = A.cadastros + B.cadastros + C.cadastros;
   const hoje = hojeDubai();

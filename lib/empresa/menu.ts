@@ -18,7 +18,8 @@ export interface GrupoMenu {
   id: string;
   nome: string;
   cor: string;
-  /** Página do setor no prédio (equipe, atividade e mural do setor). */
+  /** Página do setor no prédio (equipe, atividade e mural do setor). Fica
+   *  por último nas abas; o setor abre na 1ª aba de `abas`. */
   equipe?: string;
   abas: AbaMenu[];
 }
@@ -49,18 +50,20 @@ export const MENU_ADMIN: GrupoMenu[] = [
   {
     id: 'dir', nome: 'Diretoria', cor: COR_SETOR.dir, equipe: '/admin/empresa/dir',
     abas: [
+      // A 1ª aba de cada setor é a que abre ao clicar nele; Equipe vai por
+      // último (pedido do dono, 30/11/2026).
+      { href: '/admin/usuarios', label: 'Usuários ativos' },
       { href: '/admin/visao-geral', label: 'Visão geral' },
       { href: '/admin/analise', label: 'Análise de dados' },
       { href: '/admin/previsao', label: 'Previsão de assinantes' },
       { href: '/admin/teste-paywall', label: 'Teste de paywall' },
-      { href: '/admin/usuarios', label: 'Usuários ativos' },
     ],
   },
   {
     id: 'cre', nome: 'Crescimento', cor: COR_SETOR.cre, equipe: '/admin/empresa/cre',
     abas: [
-      { href: '/admin/crescimento', label: 'KPI de crescimento' },
       { href: '/admin/instagram', label: 'Instagram' },
+      { href: '/admin/crescimento', label: 'KPI de crescimento' },
       // TikTok (pedido do dono, 21/11/2026): fila e números à mão, sem API.
       { href: '/admin/tiktok', label: 'TikTok' },
     ],
@@ -113,6 +116,17 @@ export const MENU_ADMIN: GrupoMenu[] = [
     ],
   },
 ];
+
+/** Para onde o setor leva ao ser clicado: a aba principal (a 1ª), nunca a
+ *  Equipe, que é a última (pedido do dono, 30/11/2026). */
+export function entradaDo(g: GrupoMenu): string | null {
+  return g.abas[0]?.href ?? g.equipe ?? null;
+}
+
+/** Abas do setor na ordem da tela: as do setor e, por último, a Equipe. */
+export function abasDo(g: GrupoMenu): AbaMenu[] {
+  return [...g.abas, ...(g.equipe ? [{ href: g.equipe, label: 'Equipe' }] : [])];
+}
 
 /** O grupo dono de um endereço (para a faixa de abas no topo da tela). */
 export function grupoDe(pathname: string): GrupoMenu | null {
