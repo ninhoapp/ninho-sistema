@@ -573,6 +573,17 @@ function ajustarTesteLoja(
   if (fim === null) return { estado, assinouEm: verificadoEm, emTesteLoja: false };
 
   if (Date.now() < fim) {
+    // A Apple cobra a renovação até 24 h ANTES do fim dos dias grátis. Quando
+    // a sincronizar-assinaturas vê a cobrança, o fim do período anda (mais de
+    // um dia além do teste) e o dono recebe "Novo assinante" — mas o painel
+    // esperava o relógio passar do teste e ficava horas sem contar (dono,
+    // 30/11/2026: dois avisos de manhã, painel parado em 25/11). Pagou já
+    // conta, com a data de hoje (a cobrança aconteceu antes de agora).
+    const jaCobrou =
+      estado === 'pagante' &&
+      e?.current_period_end != null &&
+      new Date(e.current_period_end).getTime() > fim + 86_400_000;
+    if (jaCobrou) return { estado, assinouEm: new Date().toISOString(), emTesteLoja: false };
     if (estado === 'pagante') return { estado: 'trial_ativo', assinouEm: null, emTesteLoja: true };
     if (estado === 'churn') return { estado: 'trial_expirado', assinouEm: null, emTesteLoja: false };
     return { estado, assinouEm: null, emTesteLoja: false };
