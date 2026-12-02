@@ -80,6 +80,9 @@ export interface Cartao {
   /** Quando pôs o cartão: a 1ª compra verificada (o começo dos 7 dias grátis).
    *  Null = sem verificação gravada; aí vale cobrança − 7 dias. */
   cartao_em: string | null;
+  /** Cobrança recusada e a Apple deu carência (16 dias): até quando ela segue
+   *  tentando. Null = não está em carência. */
+  carencia_ate: string | null;
   registros: number;
   plano: PlanoTier | null;
   ciclo: PlanoCiclo | null;
@@ -423,18 +426,29 @@ export async function fetchCartoes(): Promise<Cartao[]> {
       const a = ads.get(id);
       const plano = s?.plan === 'basico' || s?.plan === 'premium' ? (s.plan as PlanoTier) : null;
       const ciclo = s?.plan_interval === 'mensal' || s?.plan_interval === 'anual' ? (s.plan_interval as PlanoCiclo) : null;
+      const cartaoEm = primeiraCompra.get(id) ?? null;
+      const lojaAte: string | null = l.teste_loja_ate ?? null;
+      // Carência da Apple (16 dias, ligada em 01/12/2026): a 1ª cobrança falhou e a
+      // loja estende o acesso, então teste_loja_ate vira cartão + 7 + 16 dias e a
+      // assinatura segue 'active'. Conferido no banco em 02/12: Gicele, Felipe e
+      // Rosa Sofia, todos exatamente +16 dias. Os dias grátis são sempre 7; passou
+      // de 8 dias entre o cartão e a data da loja sem pagar = cobrança recusada.
+      const cobrancaReal = cartaoEm ? new Date(new Date(cartaoEm).getTime() + 7 * 86400000).toISOString() : null;
+      const emCarencia = !l.pagou && !!cartaoEm && !!lojaAte
+        && new Date(lojaAte).getTime() - new Date(cartaoEm).getTime() > 8 * 86400000;
       return {
         profile_id: id,
         nome: (p?.full_name ?? '').trim() || null,
         criado_em: String(p?.created_at ?? ''),
-        cobranca_em: l.teste_loja_ate ?? null,
-        cartao_em: primeiraCompra.get(id) ?? null,
+        cobranca_em: emCarencia ? cobrancaReal : lojaAte,
+        carencia_ate: emCarencia ? lojaAte : null,
+        cartao_em: cartaoEm,
         registros: n(l.registros),
         plano,
         ciclo,
         renova: l.renovacao_automatica ?? null,
         pagou: !!l.pagou,
-        recusado: !l.pagou && s?.status === 'past_due',
+        recusado: emCarencia || (!l.pagou && s?.status === 'past_due'),
         origem: resolverOrigem(a?.atribuido === true, p?.como_conheceu ?? null, a?.campaign_id ?? null),
         grupo: ehGrupo(l.grupo) ? l.grupo : null,
         sorteado: !!l.sorteado,

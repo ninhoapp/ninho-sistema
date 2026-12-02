@@ -34,7 +34,7 @@ function falta(c: Cartao): number | null {
 
 function faltaTexto(c: Cartao): string {
   const d = falta(c);
-  if (d == null) return '—';
+  if (d == null) return c.carencia_ate ? `tenta até ${quandoDubai(c.carencia_ate).slice(0, 5)}` : '—';
   return d <= 0 ? 'hoje' : d === 1 ? 'amanhã' : `${d} dias`;
 }
 
@@ -46,7 +46,11 @@ const COLUNAS_CARTAO: Coluna<CartaoLinha>[] = [
   {
     key: 'cobranca', label: 'Cobrança', largura: 120,
     valor: (c) => quandoDubai(c.cobranca_em), ordem: (c) => c.cobranca_em,
-    title: (c) => (situacao(c) === 'cancelou' ? 'Desligou a renovação: não vai ser cobrado' : undefined),
+    title: (c) => (situacao(c) === 'cancelou'
+      ? 'Desligou a renovação: não vai ser cobrado'
+      : c.carencia_ate
+        ? `Cobrança recusada neste dia. A Apple segue tentando até ${quandoDubai(c.carencia_ate)} (carência de 16 dias).`
+        : undefined),
     className: (c) => (situacao(c) === 'cancelou' ? 'text-ninho-cinza line-through' : ''),
   },
   {
