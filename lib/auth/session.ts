@@ -120,7 +120,8 @@ export async function clearSessionCookie() {
 
 /** Rota destino conforme papel. */
 export function homeForRole(role: Role): string {
-  if (role === 'admin') return '/admin/visao-geral';
+  // Dono (02/12/2026): o painel abre em Usuários ativos, a tela que ele mais usa.
+  if (role === 'admin') return '/admin/usuarios';
   if (role === 'influencer') return '/admin/parceiro';
   if (role === 'consultora') return '/admin/consultora';
   return '/admin/conversor';
