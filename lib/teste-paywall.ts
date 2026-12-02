@@ -77,6 +77,9 @@ export interface Cartao {
   criado_em: string;
   /** Fim dos dias grátis = quando a loja tenta a 1ª cobrança. */
   cobranca_em: string | null;
+  /** Quando pôs o cartão: a 1ª compra verificada (o começo dos 7 dias grátis).
+   *  Null = sem verificação gravada; aí vale cobrança − 7 dias. */
+  cartao_em: string | null;
   registros: number;
   plano: PlanoTier | null;
   ciclo: PlanoCiclo | null;
@@ -389,17 +392,28 @@ export async function fetchCartoes(): Promise<Cartao[]> {
   if (linhas.length === 0) return [];
 
   const ids = linhas.map((l) => String(l.profile_id));
-  const [perfis, subs, apple] = await Promise.all([
+  const [perfis, subs, apple, compras] = await Promise.all([
     sb.from('profiles').select('id,full_name,created_at,como_conheceu').in('id', ids),
     sb.from('subscriptions').select('profile_id,plan,plan_interval,status').in('profile_id', ids).is('deleted_at', null),
     sb.from('atribuicao_apple_ads').select('profile_id,atribuido,campaign_id').in('profile_id', ids),
+    // Quando pôs o cartão (dono, 02/12/2026): antes era "cobrança − 7 dias",
+    // mas a loja empurra a data da cobrança quando o cartão é recusado e
+    // tenta de novo; a Gicele aparecia com cartão em 09/12 no dia 02/12.
+    sb.from('purchase_verifications').select('profile_id,created_at').in('profile_id', ids).eq('status', 'verificado'),
   ]);
-  for (const r of [perfis, subs, apple]) {
+  for (const r of [perfis, subs, apple, compras]) {
     if (r.error) throw new Error(`Teste de paywall (cartões): ${r.error.message}`);
   }
   const perfil = new Map((perfis.data ?? []).map((p) => [String(p.id), p]));
   const sub = new Map((subs.data ?? []).map((s) => [String(s.profile_id), s]));
   const ads = new Map((apple.data ?? []).map((a) => [String(a.profile_id), a]));
+  const primeiraCompra = new Map<string, string>();
+  for (const c of compras.data ?? []) {
+    const id = String(c.profile_id);
+    const em = String(c.created_at);
+    const atual = primeiraCompra.get(id);
+    if (!atual || em < atual) primeiraCompra.set(id, em);
+  }
 
   return linhas
     .map((l) => {
@@ -414,6 +428,7 @@ export async function fetchCartoes(): Promise<Cartao[]> {
         nome: (p?.full_name ?? '').trim() || null,
         criado_em: String(p?.created_at ?? ''),
         cobranca_em: l.teste_loja_ate ?? null,
+        cartao_em: primeiraCompra.get(id) ?? null,
         registros: n(l.registros),
         plano,
         ciclo,

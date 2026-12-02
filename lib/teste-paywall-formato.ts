@@ -24,17 +24,18 @@ export function diasAte(iso: string | null): number | null {
  *  (bruto, antes da taxa da loja) se vai cobrar ou já cobrou. */
 export function valorCartao(c: Cartao): { texto: string; valor: number } {
   if (!c.plano || !c.ciclo) return { texto: '—', valor: 0 };
-  // O cartão entrou 7 dias antes da 1ª cobrança; antes de 06/11 fica no mensal antigo.
-  const cartaoEm = c.cobranca_em ? new Date(new Date(c.cobranca_em).getTime() - 7 * 86400000).toISOString() : null;
-  const preco = precoDe(c.plano, c.ciclo, cartaoEm);
+  // Preço do dia em que pôs o cartão; antes de 06/11 fica no mensal antigo.
+  const preco = precoDe(c.plano, c.ciclo, cartaoEm(c));
   if (c.pagou) return { texto: `${brl(preco)} · pago`, valor: 0 };
   if (c.renova === false) return { texto: 'R$ 0 · cancelou', valor: 0 };
   return { texto: brl(preco), valor: preco };
 }
 
-/** Quando a pessoa pôs o cartão: os dias grátis da loja são 7, então é
- *  7 dias antes da 1ª cobrança (a view não guarda a hora do cartão). */
+/** Quando a pessoa pôs o cartão: a 1ª compra verificada. Sem ela, 7 dias
+ *  antes da 1ª cobrança (os dias grátis da loja) — mas a loja empurra essa
+ *  data quando o cartão é recusado, então só serve de reserva. */
 export function cartaoEm(c: Cartao): string | null {
+  if (c.cartao_em) return c.cartao_em;
   return c.cobranca_em ? new Date(new Date(c.cobranca_em).getTime() - 7 * 86400000).toISOString() : null;
 }
 

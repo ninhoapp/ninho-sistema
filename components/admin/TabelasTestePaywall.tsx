@@ -39,19 +39,15 @@ function faltaTexto(c: Cartao): string {
 }
 
 const COLUNAS_CARTAO: Coluna<CartaoLinha>[] = [
-  // Ordem pedida pelo dono (30/11/2026): nome, pôs o cartão, uso, falta e
-  // valor antes da cobrança; grupo e origem no fim.
+  // Ordem pedida pelo dono (02/12/2026): nome, quando pôs o cartão, quando
+  // cobra e quanto falta; depois o uso, valor, plano e situação.
   { key: 'nome', label: 'Nome', largura: 160, valor: (c) => c.nome ?? 'sem nome', className: 'font-medium text-ninho-grafite' },
   { key: 'cartao', label: 'Pôs o cartão', largura: 120, valor: (c) => quandoDubai(cartaoEm(c)), ordem: (c) => cartaoEm(c) },
   {
-    key: 'dias', label: 'Dias de uso', largura: 110, numerica: true,
-    valor: (c) => String(c.diasUso), ordem: (c) => c.diasUso,
-    title: () => 'Dias diferentes em que abriu o app ou registrou algo (o mesmo de Usuários ativos)',
-  },
-  {
-    key: 'registros', label: 'Lançamentos', largura: 135, numerica: true,
-    valor: (c) => String(c.registros), ordem: (c) => c.registros,
-    className: (c) => (c.registros === 0 ? 'font-semibold text-state-danger' : ''),
+    key: 'cobranca', label: 'Cobrança', largura: 120,
+    valor: (c) => quandoDubai(c.cobranca_em), ordem: (c) => c.cobranca_em,
+    title: (c) => (situacao(c) === 'cancelou' ? 'Desligou a renovação: não vai ser cobrado' : undefined),
+    className: (c) => (situacao(c) === 'cancelou' ? 'text-ninho-cinza line-through' : ''),
   },
   {
     key: 'falta', label: 'Falta', largura: 90, numerica: true,
@@ -62,16 +58,20 @@ const COLUNAS_CARTAO: Coluna<CartaoLinha>[] = [
     },
   },
   {
+    key: 'registros', label: 'Lançamentos', largura: 135, numerica: true,
+    valor: (c) => String(c.registros), ordem: (c) => c.registros,
+    className: (c) => (c.registros === 0 ? 'font-semibold text-state-danger' : ''),
+  },
+  {
+    key: 'dias', label: 'Dias de uso', largura: 110, numerica: true,
+    valor: (c) => String(c.diasUso), ordem: (c) => c.diasUso,
+    title: () => 'Dias diferentes em que abriu o app ou registrou algo (o mesmo de Usuários ativos)',
+  },
+  {
     key: 'valor', label: 'Valor', largura: 150,
     valor: (c) => valorCartao(c).texto,
     ordem: (c) => valorCartao(c).valor,
     className: (c) => (c.renova === false && !c.pagou ? 'text-ninho-cinza' : ''),
-  },
-  {
-    key: 'cobranca', label: 'Cobrança', largura: 120,
-    valor: (c) => quandoDubai(c.cobranca_em), ordem: (c) => c.cobranca_em,
-    title: (c) => (situacao(c) === 'cancelou' ? 'Desligou a renovação: não vai ser cobrado' : undefined),
-    className: (c) => (situacao(c) === 'cancelou' ? 'text-ninho-cinza line-through' : ''),
   },
   { key: 'plano', label: 'Plano', largura: 140, valor: (c) => (c.plano ? `${PLANO_LABEL[c.plano]} ${c.ciclo ?? ''}`.trim() : '—') },
   {
@@ -325,21 +325,21 @@ export function PainelCartoes({
 
       <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-base font-bold text-ninho-grafite">Quem pôs o cartão</h2>
-        <button
-          type="button"
-          onClick={() => setProxima((v) => !v)}
-          className={`rounded-pill border px-3.5 py-1.5 text-xs font-semibold transition ${
-            proxima
-              ? 'border-ninho-roxo bg-ninho-roxo-suave text-ninho-roxo-escuro'
-              : 'border-ninho-borda bg-white text-ninho-roxo-escuro hover:border-ninho-roxo'
-          }`}
-        >
-          {proxima ? '✓ ' : ''}Cobrança mais próxima primeiro
-        </button>
+        {/* Dois jeitos de ver (dono, 02/12/2026): quem pôs o cartão por último
+            ou quem paga primeiro (hoje, amanhã...). */}
+        <div className="inline-flex rounded-pill border border-ninho-borda bg-white p-0.5">
+          <button type="button" className={pilula(!proxima)} onClick={() => setProxima(false)}>
+            Cartão mais recente
+          </button>
+          <button type="button" className={pilula(proxima)} onClick={() => setProxima(true)}>
+            Próximas cobranças
+          </button>
+        </div>
       </div>
       <p className="mb-3 text-xs text-ninho-cinza">
-        Abre com quem pôs o cartão mais recente em cima. Toda coluna ordena (clique no título) e filtra (▾). Horários no
-        fuso de Dubai; o cartão entra 7 dias antes da 1ª cobrança. Lançamentos em vermelho = ainda não registrou nada.
+        <strong>Cartão mais recente</strong>: quem pôs o cartão por último em cima. <strong>Próximas cobranças</strong>: quem
+        paga hoje, amanhã e depois. Toda coluna ordena (clique no título) e filtra (▾). Horários no fuso de Dubai.
+        Lançamentos em vermelho = ainda não registrou nada.
       </p>
       <div className="mb-2 flex flex-wrap gap-1.5">
         {CHIPS.filter((k) => k !== 'cobrando' || conta('cobrando') > 0).map((k) => (
