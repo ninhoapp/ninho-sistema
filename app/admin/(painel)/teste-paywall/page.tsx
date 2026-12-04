@@ -22,6 +22,8 @@ import { StatCard } from '@/components/admin/StatCard';
 import { Notice } from '@/components/admin/Notice';
 import { FluxoNovoSecao, dataBR } from '@/components/admin/FluxoNovo';
 import { GroupedBarChart } from '@/components/admin/GroupedBarChart';
+import { FunilBDSecao } from '@/components/admin/FunilBD';
+import { fetchTesteBDGuardado } from '@/lib/teste-bd';
 
 export const dynamic = 'force-dynamic';
 
@@ -414,6 +416,17 @@ async function SeloStatus() {
 }
 
 /** Topo: cartões, previsão por dia e tabela. Os cartões são lidos na hora. */
+/** Os dois funis do teste B × D (dono, 04/12/2026), em cima da tabela. */
+async function TesteBD() {
+  let t: Awaited<ReturnType<typeof fetchTesteBDGuardado>>;
+  try {
+    t = await fetchTesteBDGuardado();
+  } catch (e) {
+    return <ErroParte parte="o teste B × D" e={e} />;
+  }
+  return <FunilBDSecao t={t} />;
+}
+
 async function Topo() {
   let dados: [Awaited<ReturnType<typeof fetchCartoes>>, Awaited<ReturnType<typeof fetchUsoPorUsuario>>, Awaited<ReturnType<typeof fetchTestePaywallGuardado>>];
   try {
@@ -451,6 +464,9 @@ export default async function TestePaywallPage() {
           </Suspense>
         }
       />
+      <Suspense fallback={<Carregando texto="Carregando o teste B × D…" />}>
+        <TesteBD />
+      </Suspense>
       <Suspense fallback={<Carregando texto="Carregando os cartões…" />}>
         <Topo />
       </Suspense>

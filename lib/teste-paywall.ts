@@ -94,7 +94,8 @@ export interface Cartao {
   recusado: boolean;
   origem: Origem;
   /** Grupo do paywall (A, B ou C) e se caiu nele pelo sorteio. */
-  grupo: Grupo | null;
+  /** D (00202+) só aparece aqui, na lista de cartões; o resto da tela é A, B e C. */
+  grupo: Grupo | 'D' | null;
   sorteado: boolean;
 }
 
@@ -450,7 +451,7 @@ export async function fetchCartoes(): Promise<Cartao[]> {
         pagou: !!l.pagou,
         recusado: emCarencia || (!l.pagou && s?.status === 'past_due'),
         origem: resolverOrigem(a?.atribuido === true, p?.como_conheceu ?? null, a?.campaign_id ?? null),
-        grupo: ehGrupo(l.grupo) ? l.grupo : null,
+        grupo: ehGrupo(l.grupo) || l.grupo === 'D' ? (l.grupo as Grupo | 'D') : null,
         sorteado: !!l.sorteado,
       };
     })
