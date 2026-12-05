@@ -5,6 +5,8 @@
 // 19h–22h, durou até 3 h e foi seguido de mais tempo acordado que um
 // despertar do bebê, até 5 h, antes do próximo sono é soneca; sem o próximo
 // sono ainda, vale o hábito do bebê: 3+ dessas sonecas em 7 dias, ±1 h).
+// A marca "noite" não blinda a soneca do fim do dia (dono, 05/12/2026);
+// "soneca" marcada continua valendo sempre.
 
 export type PeriodoSono = 'noite' | 'soneca';
 
@@ -126,7 +128,6 @@ function habitoSonecaFimDoDia(
     const m = minDia(s.a);
     if (m < 19 * 60 || m >= 22 * 60) continue;
     if (s.periodo === 'soneca') inicios.push(m);
-    else if (s.periodo === 'noite') continue;
     else {
       const ant = i > 0 ? lista[i - 1] : null;
       const antNoturno = ant ? (ant.periodo ? ant.periodo === 'noite' : comecouDeNoite(ant.a, minDia)) : false;
@@ -148,7 +149,13 @@ export function classificarSonos(
   for (let i = 0; i < lista.length; i++) {
     const s = lista[i];
     let p: PeriodoSono;
-    if (s.periodo) p = s.periodo;
+    if (s.periodo === 'soneca') p = 'soneca';
+    // Marca 'noite': a soneca do fim do dia ainda vale, mas só pelos FATOS
+    // (o próximo sono já existe), nunca pelo hábito (dono, 05/12/2026).
+    else if (s.periodo === 'noite')
+      p = ehSonecaFimDoDiaPelosFatos(s, anterior ? out.get(anterior.id) === 'noite' : false, anterior, lista[i + 1], perfil.despertarMaxMin, minDia)
+        ? 'soneca'
+        : 'noite';
     else if (comecouDeNoite(s.a, minDia)) p = sonecaDoFimDoDia(s, anterior, lista[i + 1], out, perfil, minDia) ? 'soneca' : 'noite';
     else if (anterior && out.get(anterior.id) === 'noite' && anterior.b !== null) {
       const acordou = minDia(anterior.b);

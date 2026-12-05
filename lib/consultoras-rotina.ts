@@ -168,7 +168,10 @@ export function noiteDe(regs: RegistroRotina[], dia: string, agora: number): Noi
   const { periodos } = periodosDaRotina(regs, agora);
   // A família marcou "soneca": não entra na noite, mesmo na janela.
   const todos = lista.filter((s) => s.a >= janelaA && s.a < janelaB && periodos.get(s.a) !== 'soneca');
-  const iDormiu = todos.findIndex((s) => s.b - s.a >= 90 * 60 * 1000 || s.emAndamento);
+  // A noite começa no 1º sono que a regra única chamou de noturno. Até
+  // 05/12/2026 o painel exigia 90 min aqui, e só ele: o app não tem essa
+  // regra, e as duas telas davam contas de soneca diferentes (dono, 05/12/2026).
+  const iDormiu = todos.length ? 0 : -1;
   if (iDormiu < 0) {
     return { dia, dormiu: null, acordou: null, primeiroTrechoMin: null, despertares: null, totalMin: null, segmentos: [], trechos: [], brechas: [] };
   }
