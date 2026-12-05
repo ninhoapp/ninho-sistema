@@ -52,7 +52,15 @@ export default async function UsuariosPage() {
       phone: u.phone,
       created_at: u.created_at,
       birthDate: u.birthDate,
-      status: accountStatus(u),
+      // Trial ativo dividido (dono, 05/12/2026): com cartão = teste da loja;
+      // B liberado = do B, ficou sem cartão e o servidor liberou. A coluna
+      // "Teste" continua B para os dois.
+      status:
+        accountStatus(u) === 'Free trial ativo' && u.emTesteLoja
+          ? 'Free trial com cartão'
+          : accountStatus(u) === 'Free trial ativo' && testePaywall.get(u.id)?.liberadoEm
+            ? 'Free trial B liberado'
+            : accountStatus(u),
       herdadoDe: u.herdadoDe,
       indicadoPor: indicadoPor(u),
       // Duas colunas no banco, uma pergunta só na tela: quem paga (ou

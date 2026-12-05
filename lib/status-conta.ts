@@ -19,6 +19,11 @@ export function appDbConfigured(): boolean {
 // serve pra nada.
 export type StatusConta =
   | 'Free trial ativo'
+  // Dono, 05/12/2026: dentro do trial, separar quem pôs o cartão (teste da
+  // loja) de quem é do B e foi liberado sem cartão. Só a tela de usuários
+  // usa (statusComTrial); o resto segue com 'Free trial ativo'.
+  | 'Free trial com cartão'
+  | 'Free trial B liberado'
   | 'Free trial expirado'
   | 'Premium mensal'
   | 'Premium anual'
@@ -27,6 +32,9 @@ export type StatusConta =
   | 'Cancelou o teste'
   | 'Churn'
   | 'Cadastrado';
+
+/** Os três tipos de trial ativo (contagem e filtro "Free trial ativo"). */
+export const STATUS_TRIAL_ATIVO: StatusConta[] = ['Free trial ativo', 'Free trial com cartão', 'Free trial B liberado'];
 
 /** Quem conta como assinante de verdade — quem paga, em qualquer plano. */
 export const STATUS_ASSINANTE: StatusConta[] = [
@@ -41,5 +49,6 @@ export const STATUS_ASSINANTE: StatusConta[] = [
  *  loja — não o operador. */
 export const STATUS_TRIAL_EDITAVEL: StatusConta[] = [
   'Free trial ativo',
+  'Free trial B liberado',
   'Free trial expirado',
 ];

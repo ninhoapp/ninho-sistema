@@ -10,7 +10,7 @@ import {
   type ExclusaoState,
   type TrialState,
 } from '@/app/admin/(painel)/admin-actions';
-import { STATUS_ASSINANTE, STATUS_TRIAL_EDITAVEL, type StatusConta } from '@/lib/status-conta';
+import { STATUS_ASSINANTE, STATUS_TRIAL_ATIVO, STATUS_TRIAL_EDITAVEL, type StatusConta } from '@/lib/status-conta';
 import type { PreviaExclusao } from '@/lib/painel/store';
 import type { SeriesPoint } from '@/lib/dashboard-charts';
 import { PasswordInput } from '@/components/admin/PasswordInput';
@@ -73,6 +73,8 @@ export interface UsuarioRow {
 
 const STATUS_STYLE: Record<StatusConta, string> = {
   'Free trial ativo': 'bg-ninho-roxo-suave text-ninho-roxo-escuro',
+  'Free trial com cartão': 'bg-ninho-roxo-suave text-ninho-roxo-escuro',
+  'Free trial B liberado': 'bg-ninho-roxo-suave text-ninho-roxo-escuro',
   'Free trial expirado': 'bg-[#FDF0E4] text-[#9A5B1E]',
   'Cancelou o teste': 'bg-[#FDF0E4] text-[#9A5B1E]',
   'Premium mensal': 'bg-[#E4F5EC] text-[#2E7D51]',
@@ -468,7 +470,7 @@ export function UsuariosTable({
       total: rows.length,
       hoje: rows.filter((r) => tzDateString(new Date(r.created_at)) === hojeStr).length,
       assinantes: rows.filter((r) => STATUS_ASSINANTE.includes(r.status)).length,
-      trial_ativo: rows.filter((r) => r.status === 'Free trial ativo').length,
+      trial_ativo: rows.filter((r) => STATUS_TRIAL_ATIVO.includes(r.status)).length,
       trial_expirado: rows.filter((r) => r.status === 'Free trial expirado').length,
     }),
     [rows, hojeStr]
@@ -520,7 +522,7 @@ export function UsuariosTable({
 
     if (statFilter === 'hoje') r = r.filter((u) => tzDateString(new Date(u.created_at)) === hojeStr);
     if (statFilter === 'assinantes') r = r.filter((u) => STATUS_ASSINANTE.includes(u.status));
-    if (statFilter === 'trial_ativo') r = r.filter((u) => u.status === 'Free trial ativo');
+    if (statFilter === 'trial_ativo') r = r.filter((u) => STATUS_TRIAL_ATIVO.includes(u.status));
     if (statFilter === 'trial_expirado') r = r.filter((u) => u.status === 'Free trial expirado');
 
     if (busca.trim()) {
