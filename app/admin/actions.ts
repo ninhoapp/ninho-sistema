@@ -12,7 +12,7 @@ import {
 import { findPerfilByLogin, getPerfil, setPassword, updatePerfil } from '@/lib/painel/store';
 import { verifyPassword } from '@/lib/auth/password';
 import { erroSenhaFraca } from '@/lib/auth/senha-forte';
-import { idiomaDoParametro } from '@/lib/idioma';
+import { idiomaDoPainel, idiomaDoParametro } from '@/lib/idioma';
 import { textos } from '@/lib/i18n-consultora';
 import { idiomaDaConsultora, idiomaDoLogin } from '@/lib/i18n-consultora/servidor';
 import {
@@ -116,7 +116,8 @@ export async function trocarSenhaProvisoria(_prev: ActionState, formData: FormDa
 /** Consultora: e-mail liberado + código de 6 dígitos gerado no app. */
 export async function signInConsultora(_prev: ActionState, formData: FormData): Promise<ActionState> {
   // Idioma do login (campo escondido do form: ?lang=/cookie/navegador já resolvidos na página).
-  const idioma = idiomaDoParametro(String(formData.get('lang') || '')) ?? (await idiomaDoLogin());
+  // Painel sem árabe: ?lang=ar vira inglês.
+  const idioma = idiomaDoPainel(idiomaDoParametro(String(formData.get('lang') || ''))) ?? (await idiomaDoLogin());
   const tl = textos(idioma).geral.login;
   const email = String(formData.get('email') || '');
   const codigo = String(formData.get('codigo') || '');

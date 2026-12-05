@@ -27,8 +27,9 @@
  * enviar-comunicado (urlAbrir) e send-caregiver-invite, no repositório
  * Ninho-expo.
  *
- * IDIOMA (25/11/2026): `?lang=en|es` vem no link de quem usa o app em inglês
- * ou espanhol; sem ele, português. Só o parâmetro da URL decide no servidor
+ * IDIOMA (25/11/2026): `?lang=en|es|ar` vem no link de quem usa o app em
+ * inglês, espanhol ou árabe (árabe desde 06/12/2026, com dir="rtl"); sem
+ * ele, português. Só o parâmetro da URL decide no servidor
  * (está na chave do cache). NUNCA ler Accept-Language aqui: pelo mesmo motivo
  * do User-Agent acima, a borda serviria o idioma do primeiro visitante para
  * todo mundo. Link sem `lang` (antigo) troca o texto no aparelho, pelo idioma
@@ -37,7 +38,7 @@
 import { NextResponse } from 'next/server';
 
 import { STORE_ANDROID_URL, STORE_IOS_URL, LANDING_URL } from '@/lib/config';
-import { htmlLang, idiomaDoParametro, tr, type Idioma } from '@/lib/idioma';
+import { direcao, htmlLang, idiomaDoParametro, tr, type Idioma } from '@/lib/idioma';
 
 const SCHEME = 'ninho://';
 
@@ -51,9 +52,9 @@ const EMAIL_OK = /^[^\s@"'<>]+@[^\s@"'<>]+\.[^\s@"'<>]+$/;
 
 function textos(idioma: Idioma) {
   return {
-    abrindo: tr(idioma, 'Abrindo o Ninho…', 'Opening Ninho…', 'Abriendo Ninho…'),
-    naoAbriu: tr(idioma, 'Não abriu?', "Didn't open?", '¿No se abrió?'),
-    toque: tr(idioma, 'toque aqui', 'tap here', 'toca aquí'),
+    abrindo: tr(idioma, 'Abrindo o Ninho…', 'Opening Ninho…', 'Abriendo Ninho…', 'جارٍ فتح Ninho…'),
+    naoAbriu: tr(idioma, 'Não abriu?', "Didn't open?", '¿No se abrió?', 'لم يُفتح؟'),
+    toque: tr(idioma, 'toque aqui', 'tap here', 'toca aquí', 'اضغط هنا'),
   };
 }
 
@@ -68,10 +69,10 @@ export async function GET(request: Request) {
   const idioma: Idioma = langUrl ?? 'pt';
   const tx = textos(idioma);
   // Sem `lang` na URL: o aparelho escolhe pelo idioma do navegador.
-  const outros = langUrl ? null : { en: textos('en'), es: textos('es') };
+  const outros = langUrl ? null : { en: textos('en'), es: textos('es'), ar: textos('ar') };
 
   const html = `<!DOCTYPE html>
-<html lang="${htmlLang(idioma)}">
+<html lang="${htmlLang(idioma)}" dir="${direcao(idioma)}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -97,9 +98,11 @@ export async function GET(request: Request) {
       var outros = ${JSON.stringify(outros)};
       if (outros) {
         var l = ((navigator.languages && navigator.languages[0]) || navigator.language || '').toLowerCase();
-        var t = l.indexOf('es') === 0 ? outros.es : (l && l.indexOf('pt') !== 0 ? outros.en : null);
+        var es = l.indexOf('es') === 0, ar = l.indexOf('ar') === 0;
+        var t = es ? outros.es : ar ? outros.ar : (l && l.indexOf('pt') !== 0 ? outros.en : null);
         if (t) {
-          document.documentElement.lang = l.indexOf('es') === 0 ? 'es' : 'en';
+          document.documentElement.lang = es ? 'es' : ar ? 'ar' : 'en';
+          if (ar) document.documentElement.dir = 'rtl';
           document.title = t.abrindo;
           document.getElementById('abrindo').textContent = t.abrindo;
           document.getElementById('naoabriu').textContent = t.naoAbriu;

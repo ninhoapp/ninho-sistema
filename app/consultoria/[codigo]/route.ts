@@ -23,12 +23,16 @@
  *
  * Idioma (25/11/2026): `?lang=` se vier no link; senão, o do navegador de
  * quem tocou (lib/idioma.ts). "Consultora de sono" = "Asesora de sueño".
+ *
+ * ÁRABE (dono, 06/12/2026): consultora não aparece para quem usa o app em
+ * árabe. Com idioma ar a página só diz, em árabe, que o recurso não existe
+ * no app em árabe: NÃO grava o clique, NÃO grava cookie e não vincula.
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { ehNavegadorEmbutido } from '@/lib/atribuicao';
 import { escaparHtml, paginaNavegadorEmbutido } from '@/lib/atribuicao-paginas';
 import { gravarCookies, lojaSemRastreio, registrarCliqueConsultora, respostaDeDivulgacao, semCache, type CliqueConsultora } from '@/lib/link-consultora';
-import { htmlLang, idiomaDaRequisicao, tr, type Idioma } from '@/lib/idioma';
+import { htmlLang, idiomaDaRequisicao, tr, type IdiomaPainel } from '@/lib/idioma';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,9 +41,34 @@ function iniciais(nome: string): string {
   return ((p[0]?.[0] ?? '') + (p.length > 1 ? p[p.length - 1][0] : '')).toUpperCase() || 'N';
 }
 
-function pagina(c: CliqueConsultora, idioma: Idioma): string {
+/** Quem usa árabe: o recurso não existe no app em árabe. Sem link e sem vínculo. */
+function paginaSemConsultoriaAr(): string {
+  return `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Ninho</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Noto Naskh Arabic","Geeza Pro","Segoe UI",Tahoma,sans-serif;background:#F5F1FB;color:#1E1F25;min-height:100svh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px 22px;text-align:center}
+.marca{display:flex;align-items:center;gap:8px;font-weight:800;font-size:17px;color:#24164F;margin-bottom:22px}
+.marca img{width:34px;height:34px;border-radius:11px;background:#fff;padding:3px}
+p{font-size:16px;line-height:1.8;max-width:340px}
+</style>
+</head>
+<body>
+<div class="marca"><img src="/brand/ninho-logo-limpo.png" alt="">Ninho</div>
+<p>ميزة المتابعة مع مستشارة النوم غير متاحة في تطبيق Ninho باللغة العربية.</p>
+</body>
+</html>`;
+}
+
+/** Página da consultora. Nunca recebe árabe (ver GET): o 5º texto do tr é o inglês. */
+function pagina(c: CliqueConsultora, idioma: IdiomaPainel): string {
   const { consultora, device, destino } = c;
-  const t = (pt: string, en: string, es: string) => tr(idioma, pt, en, es);
+  const t = (pt: string, en: string, es: string) => tr(idioma, pt, en, es, en);
   const nome = (consultora.nome ?? '').trim() || t('Sua consultora', 'Your sleep consultant', 'Tu asesora');
   const prim = nome.split(/\s+/)[0] || nome;
   const app = `ninho://consultoria/${encodeURIComponent(consultora.codigo)}`;
@@ -120,13 +149,18 @@ h1{font-size:25px;line-height:1.2;font-weight:800;letter-spacing:-.4px;color:#24
 export async function GET(req: NextRequest, props: { params: Promise<{ codigo: string }> }) {
   const params = await props.params;
   const ua = req.headers.get('user-agent') || '';
+  // Árabe ANTES de registrar o clique: nada de clique, cookie ou vínculo.
+  const idiomaPedido = idiomaDaRequisicao(req);
+  if (idiomaPedido === 'ar') {
+    return semCache(new NextResponse(paginaSemConsultoriaAr(), { headers: { 'Content-Type': 'text/html; charset=utf-8' } }));
+  }
+  const idioma: IdiomaPainel = idiomaPedido;
   const clique = await registrarCliqueConsultora(req, params.codigo, { vinculo: true, rotulo: 'consultoria' });
   if (!clique) return semCache(NextResponse.redirect(lojaSemRastreio(ua), 302));
   // Ainda não liberado para esta consultora (CONSULTORIA_LIBERADA_PARA): vale
   // como o link de divulgação, sem página e sem pergunta no app.
   if (!clique.vinculo) return respostaDeDivulgacao(req, clique);
   const html = (corpo: string) => new NextResponse(corpo, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
-  const idioma = idiomaDaRequisicao(req);
   const res =
     clique.device === 'ios' && ehNavegadorEmbutido(ua)
       ? html(paginaNavegadorEmbutido(clique.destino, clique.copiar, idioma))

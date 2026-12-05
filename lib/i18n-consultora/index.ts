@@ -13,12 +13,14 @@
  * Idioma: servidor.ts (idiomaDaConsultora) no servidor; no cliente,
  * useIdioma()/useTextos() de components/consultoras/IdiomaConsultora.tsx.
  */
-import type { Idioma } from '@/lib/idioma';
+import type { IdiomaPainel as Idioma } from '@/lib/idioma';
 import { pt, type Dicionario } from './pt';
 import { en } from './en';
 import { es } from './es';
 
-export type { Idioma } from '@/lib/idioma';
+// O painel não tem árabe (dono, 06/12/2026): aqui `Idioma` é pt | en | es e
+// a consultora com locale árabe vê o painel em inglês (servidor.ts).
+export type { IdiomaPainel as Idioma } from '@/lib/idioma';
 export type { Dicionario } from './pt';
 export * from './formato';
 

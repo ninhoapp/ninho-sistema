@@ -50,6 +50,8 @@ const nextConfig = {
       { source: '/privacy-en', destination: '/legal/privacy-en.html' },
       { source: '/terms-es', destination: '/legal/terms-es.html' },
       { source: '/privacy-es', destination: '/legal/privacy-es.html' },
+      { source: '/terms-ar', destination: '/legal/terms-ar.html' },
+      { source: '/privacy-ar', destination: '/legal/privacy-ar.html' },
       { source: '/termos', destination: '/legal/terms.html' },
       { source: '/privacidade', destination: '/legal/privacy.html' },
     ];

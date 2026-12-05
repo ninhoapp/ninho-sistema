@@ -6,7 +6,7 @@
  * muda (R$ 1.234,50 · R$1,234.50 · R$1,234.50).
  * Hora: pt e es em 24h ("03:20"); en em 12h ("3:20 AM"), como a voz-da-marca.
  */
-import type { Idioma } from '@/lib/idioma';
+import type { IdiomaPainel as Idioma } from '@/lib/idioma';
 
 /** Locale do Intl para cada idioma. */
 export function localeDe(idioma: Idioma): string {
