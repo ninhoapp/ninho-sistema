@@ -23,7 +23,6 @@
  * fora, regra do dono de 26/10/2026).
  */
 import { appDb } from '@/lib/supabase/server';
-import { cacheCompacto } from '@/lib/cache-compacto';
 import { lerTudo } from '@/lib/supabase/paginar';
 import { fetchUsoPorUsuario } from '@/lib/app-users';
 
@@ -190,5 +189,3 @@ export async function fetchTesteBD(): Promise<TesteBD> {
   return { inicio, dias, migracaoPendente: false, modo, b, d, dForaDoSorteio: dFora, bForaDoSorteio: bFora };
 }
 
-/** Guardado por 2 min: lê a view de participantes, que é pesada. */
-export const fetchTesteBDGuardado = cacheCompacto(fetchTesteBD, ['teste-bd-v1'], { revalidate: 120 });

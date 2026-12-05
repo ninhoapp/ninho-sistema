@@ -581,7 +581,8 @@ export async function fetchContinuidade(): Promise<Continuidade[] | null> {
  *  no mapa nunca entrou no teste (versão sem o teste ou conta antiga).
  *  Falha não derruba a página: todo mundo aparece como "—". */
 export interface GrupoTeste {
-  grupo: Grupo;
+  /** 'D' desde a 00202 (vídeo + planos com X em 7 s, app 1.1.5). */
+  grupo: Grupo | 'D';
   sorteado: boolean;
   liberadoEm: string | null;
 }
@@ -600,8 +601,10 @@ export async function fetchGrupoTestePorUsuario(): Promise<Map<string, GrupoTest
   if (error) return out;
   for (const r of data) {
     // O C (00100) ficava de fora daqui e aparecia como "—" em Usuários ativos.
-    if (!ehGrupo(r.grupo)) continue;
-    out.set(r.profile_id, { grupo: r.grupo, sorteado: !!r.sorteado, liberadoEm: r.liberado_em ?? null });
+    // E o D (00202) também (dono, 05/12/2026: conta do D com lançamentos
+    // aparecia sem grupo).
+    if (!ehGrupo(r.grupo) && r.grupo !== 'D') continue;
+    out.set(r.profile_id, { grupo: r.grupo as Grupo | 'D', sorteado: !!r.sorteado, liberadoEm: r.liberado_em ?? null });
   }
   return out;
 }

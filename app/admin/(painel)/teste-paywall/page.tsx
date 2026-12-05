@@ -23,7 +23,7 @@ import { Notice } from '@/components/admin/Notice';
 import { FluxoNovoSecao, dataBR } from '@/components/admin/FluxoNovo';
 import { GroupedBarChart } from '@/components/admin/GroupedBarChart';
 import { FunilBDSecao } from '@/components/admin/FunilBD';
-import { fetchTesteBDGuardado } from '@/lib/teste-bd';
+import { fetchTesteBD } from '@/lib/teste-bd';
 
 export const dynamic = 'force-dynamic';
 
@@ -416,11 +416,18 @@ async function SeloStatus() {
 }
 
 /** Topo: cartões, previsão por dia e tabela. Os cartões são lidos na hora. */
-/** Os dois funis do teste B × D (dono, 04/12/2026), em cima da tabela. */
+/**
+ * Os dois funis do teste B × D (dono, 04/12/2026), em cima da tabela.
+ * Lidos na hora, sem cache (dono, 05/12/2026: "não foi ninguém direcionado
+ * para B, só que na verdade foi um monte"): o cache entregava primeiro o valor
+ * guardado e só refazia em segundo plano, e o guardado era de antes da 1.1.5
+ * chegar à loja — o teste aparecia como "não começou", tudo zerado. A
+ * consulta leva milissegundos; não precisa de cache.
+ */
 async function TesteBD() {
-  let t: Awaited<ReturnType<typeof fetchTesteBDGuardado>>;
+  let t: Awaited<ReturnType<typeof fetchTesteBD>>;
   try {
-    t = await fetchTesteBDGuardado();
+    t = await fetchTesteBD();
   } catch (e) {
     return <ErroParte parte="o teste B × D" e={e} />;
   }
