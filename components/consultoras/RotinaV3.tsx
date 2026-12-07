@@ -113,17 +113,22 @@ export function DiaStrip({ d, maiorJanela, agora, idioma = 'pt' }: { d: DiaV3; m
 const MARCA_ATENCAO = new Set(['demorou_adormecer', 'acordou_no_meio']);
 const PROLONGADO_MIN = 30;
 
-type Despertar = { de: number; ate: number | null };
+// `obs` = o que a família escreveu NAQUELE despertar (app 07/12/2026, pedido
+// de cliente pela consultora Nathalia). Chega junto com o resto dos
+// despertares, pela mesma permissão das novidades (00157): não há dado novo
+// saindo da família, é o mesmo objeto com uma chave a mais.
+type Despertar = { de: number; ate: number | null; obs?: string };
 
 function despertaresDe(detalhe: Record<string, unknown> | undefined): Despertar[] | null {
   const lista = detalhe?.despertares;
   if (!Array.isArray(lista)) return null;
   const out: Despertar[] = [];
-  for (const x of lista as { de?: unknown; ate?: unknown }[]) {
+  for (const x of lista as { de?: unknown; ate?: unknown; obs?: unknown }[]) {
     const de = typeof x?.de === 'string' ? new Date(x.de).getTime() : NaN;
     if (Number.isNaN(de)) continue;
     const ate = typeof x?.ate === 'string' ? new Date(x.ate).getTime() : null;
-    out.push({ de, ate: ate !== null && !Number.isNaN(ate) ? ate : null });
+    const obs = typeof x?.obs === 'string' ? x.obs.trim() : '';
+    out.push({ de, ate: ate !== null && !Number.isNaN(ate) ? ate : null, ...(obs ? { obs } : {}) });
   }
   return out;
 }
@@ -258,6 +263,19 @@ export function Sequencia({ d, idioma = 'pt' , etiqueta }: { d: DiaV3; etiqueta?
                         <Etiqueta key={j} txt={`${hr(x.de)} · ${x.ate !== null ? du(mins[j]) : t.seq.acordadoAgora}${mins[j] >= PROLONGADO_MIN ? ` · ${t.seq.prolongado}` : ''}`} atencao={mins[j] >= PROLONGADO_MIN} />
                       ))}
                     </span>
+                    {l.desp.some((x) => x.obs) && (
+                      // O que a mãe escreveu em cada despertar. Fica embaixo
+                      // das etiquetas, uma linha por despertar que tem texto,
+                      // com a hora na frente para casar com a etiqueta.
+                      <span className="mt-1.5 block whitespace-pre-wrap rounded-xl bg-[#F6F2FE] px-2.5 py-1.5 text-[12px] italic leading-snug text-ninho-grafite">
+                        <span className="mb-0.5 block text-[10.5px] font-bold not-italic text-[#7C5CD6]">{t.seq.comentario}</span>
+                        {l.desp.filter((x) => x.obs).map((x, j) => (
+                          <span key={`o${j}`} className="block">
+                            <span className="not-italic font-semibold">{hr(x.de)}</span> · {x.obs}
+                          </span>
+                        ))}
+                      </span>
+                    )}
                   </span>
                 );
               })()}
