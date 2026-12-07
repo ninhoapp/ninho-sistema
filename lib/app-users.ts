@@ -71,6 +71,9 @@ export interface AppUser {
   /** Id da campanha do Apple Ads, quando `origem === 'apple_ads'`. O nome
    *  da campanha está no painel do Apple Ads — a Apple só devolve o id. */
   appleAdsCampaignId: number | null;
+  /** Vitrine da App Store (ISO de 2 letras) pela Apple. NÃO é onde a pessoa
+   *  está — ver o comentário em AppleAdsRow. */
+  lojaApple: string | null;
   /** Código do parceiro (influenciador) que trouxe a conta, em maiúsculas.
    *  Null = não veio de parceiro. Fonte: public.indicacao_parceiro (00096). */
   parceiroCodigo: string | null;
@@ -254,6 +257,11 @@ interface AppleAdsRow {
   profile_id: string;
   atribuido: boolean;
   campaign_id: number | null;
+  /** Vitrine da App Store onde a pessoa baixou (AdServices), NÃO onde ela
+   *  está: em 05/12/2026, 6 contas com celular em Asia/Dubai vieram como
+   *  'US'. Fica numa coluna só dela no painel; o país de verdade sai do fuso
+   *  (lib/pais.ts). */
+  country_or_region: string | null;
 }
 
 /** Atribuição do Apple Ads por conta (edge function atribuicao-apple-ads do
@@ -262,7 +270,7 @@ interface AppleAdsRow {
 async function fetchAppleAds(): Promise<Map<string, AppleAdsRow>> {
   const out = new Map<string, AppleAdsRow>();
   const { data, error } = await lerTudo<AppleAdsRow>('atribuicao_apple_ads', (de, ate) =>
-    appDb().from('atribuicao_apple_ads').select('profile_id,atribuido,campaign_id').order('profile_id').range(de, ate),
+    appDb().from('atribuicao_apple_ads').select('profile_id,atribuido,campaign_id,country_or_region').order('profile_id').range(de, ate),
   );
   if (error) {
     console.error('[painel] atribuicao_apple_ads falhou:', error.message);
@@ -477,6 +485,9 @@ async function fetchAppUsersRaw(): Promise<AppUser[]> {
       testeLojaAte: e?.teste_loja_ate ?? null,
       contaDoDono: CONTAS_DO_DONO.has((emails.get(p.id) || '').toLowerCase()),
       origem: resolverOrigem(apple?.atribuido === true, p.como_conheceu, apple?.campaign_id ?? null, landing.get(p.id) ?? null),
+      // Vitrine da App Store (AdServices). Independe de a campanha ser válida:
+      // a loja é a loja mesmo quando o id de campanha é do TestFlight.
+      lojaApple: apple?.country_or_region ?? null,
       // Só expõe a campanha quando ela é real — o id de TestFlight não é campanha.
       appleAdsCampaignId: appleAdsValido(apple?.atribuido === true, apple?.campaign_id ?? null)
         ? apple!.campaign_id

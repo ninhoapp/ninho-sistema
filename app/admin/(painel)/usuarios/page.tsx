@@ -8,7 +8,7 @@ import {
 import { buildUsuariosCharts } from '@/lib/dashboard-charts';
 import { fetchGrupoTestePorUsuario } from '@/lib/teste-paywall';
 import { taxaConversaoNascidos, taxaConversaoHint } from '@/lib/metrics';
-import { paisDoFuso } from '@/lib/pais';
+import { paisDoFuso, paisDoIso } from '@/lib/pais';
 import { listPerfis } from '@/lib/painel/store';
 import { listConsultoras } from '@/lib/consultoras';
 import { PageHeader } from '@/components/admin/PageHeader';
@@ -79,8 +79,12 @@ export default async function UsuariosPage() {
       sistema: m?.sistema ?? null,
       appVersion: m?.appVersion ?? null,
       origem: u.origem,
-      pais: paisDoFuso(u.timezone),
+      // Duas perguntas diferentes, duas colunas: "País" é onde o celular
+      // está (fuso) e "Loja" é a vitrine da App Store (Apple). Em 05/12/2026
+      // as duas batiam em 893 das 904 contas que têm as duas.
+      pais: paisDoFuso(u.timezone)?.nome ?? null,
       fuso: u.timezone,
+      lojaApple: paisDoIso(u.lojaApple)?.nome ?? u.lojaApple ?? null,
       teste: testePaywall.get(u.id) ?? null,
     };
   });

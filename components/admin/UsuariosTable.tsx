@@ -17,7 +17,7 @@ import { PasswordInput } from '@/components/admin/PasswordInput';
 import { applyColumnFilters } from '@/components/admin/ColumnFilter';
 import { ThSort, nextSort, type SortDir } from '@/components/admin/ThSort';
 import { ORIGENS, ORIGEM_LABEL, ORIGEM_COR, type Origem } from '@/lib/origem';
-import { PAISES, type Pais } from '@/lib/pais';
+import { ordemPais, type Pais } from '@/lib/pais';
 import type { GrupoTeste } from '@/lib/teste-paywall';
 import { TESTE_STYLE } from '@/components/admin/GrupoTesteEstilo';
 import { ExportExcelButton } from '@/components/admin/ExportExcelButton';
@@ -63,10 +63,15 @@ export interface UsuarioRow {
   /** De onde a conta veio. Apple Ads é confirmado pela Apple, conta a conta;
    *  o resto é o que a pessoa respondeu no cadastro. Ver lib/origem.ts. */
   origem: Origem;
-  /** País aproximado, pelo fuso do cadastro (ver lib/pais.ts). Null = sem fuso. */
+  /** País de verdade, pelo fuso do cadastro (ver lib/pais.ts). Null = sem
+   *  fuso, ou fuso que não está no mapa — aí a tela mostra o fuso cru. */
   pais: Pais | null;
   /** Fuso do cadastro — só no tooltip de País. */
   fuso: string | null;
+  /** Vitrine da App Store onde a pessoa baixou, pela Apple. NÃO é onde ela
+   *  está: em 05/12/2026, 6 celulares em Asia/Dubai vieram como Estados
+   *  Unidos. Só no tooltip e no CSV, nunca no lugar do país. */
+  lojaApple: string | null;
   /** Grupo do teste de paywall (A, B ou C); null = nunca entrou no teste. */
   teste: GrupoTeste | null;
 }
@@ -321,7 +326,7 @@ function colValue(r: UsuarioRow, col: FilterCol): string {
     case 'momentos':   return String(r.momentos);
     case 'dias':       return diasLabel(dias(r));
     case 'origem':     return ORIGEM_LABEL[r.origem];
-    case 'pais':       return r.pais ?? '—';
+    case 'pais':       return r.pais ?? r.fuso ?? '—';
     case 'teste':      return r.teste?.grupo ?? '—';
     case 'versao':     return r.appVersion || '—';
   }
@@ -557,7 +562,8 @@ export function UsuariosTable({
           // Ordena pela ordem de ORIGENS (pagos primeiro, "sem informação" por
           // último), não alfabética — é a leitura útil do canal.
           case 'origem': cmp = ORIGENS.indexOf(a.origem) - ORIGENS.indexOf(b.origem); break;
-          case 'pais': cmp = (a.pais ? PAISES.indexOf(a.pais) : 9) - (b.pais ? PAISES.indexOf(b.pais) : 9); break;
+          // Brasil primeiro, depois alfabético; sem país no fim.
+          case 'pais': cmp = ordemPais(a.pais).localeCompare(ordemPais(b.pais), 'pt-BR'); break;
           case 'teste': cmp = (a.teste?.grupo ?? 'Z').localeCompare(b.teste?.grupo ?? 'Z'); break;
           case 'versao': cmp = (a.appVersion ?? '').localeCompare(b.appVersion ?? '', 'pt-BR'); break;
         }
@@ -653,6 +659,7 @@ export function UsuariosTable({
         Origem: ORIGEM_LABEL[r.origem],
         País: r.pais ?? '',
         Fuso: r.fuso ?? '',
+        'Loja da Apple': r.lojaApple ?? '',
         Sistema: r.sistema ? sistemaLabel(r) : '',
         Versão: r.appVersion || '',
         Momentos: r.momentos,
@@ -1155,9 +1162,26 @@ export function UsuariosTable({
                   </td>
                   <td
                     className="overflow-hidden p-3 text-ninho-grafite"
-                    title={r.fuso ? `Pelo fuso do cadastro: ${r.fuso}` : 'Sem fuso no cadastro'}
+                    title={[
+                      r.fuso ? `Pelo fuso do cadastro: ${r.fuso}` : 'Sem fuso no cadastro',
+                      // A loja só aparece quando diz outra coisa que o fuso —
+                      // aí ela explica a diferença em vez de confundir.
+                      r.lojaApple && r.lojaApple !== r.pais
+                        ? `Baixou na loja da Apple de: ${r.lojaApple}`
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join('\n')}
                   >
-                    <div className="truncate">{r.pais ?? '—'}</div>
+                    <div className="truncate">
+                      {r.pais ? (
+                        r.pais
+                      ) : (
+                        // Sem país, mostra o fuso cru: é o dado que existe,
+                        // melhor que "Outro" ou um chute.
+                        <span className="font-mono text-xs text-ninho-cinza">{r.fuso ?? '—'}</span>
+                      )}
+                    </div>
                   </td>
                   <td
                     className="overflow-hidden p-3 text-ninho-cinza"
