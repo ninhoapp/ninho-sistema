@@ -6,7 +6,9 @@ import {
   fetchCustoAtendimento,
   fetchResgates,
   fetchResumoResgate,
+  fetchEmailsRecebidos,
   NOME_CATEGORIA,
+  NOME_DECISAO_EMAIL,
   NOME_MOTIVO,
   NOME_RESPOSTA_RAPIDA,
   NOME_TIPO_RESGATE,
@@ -160,8 +162,8 @@ export default async function AtendimentoPage() {
       fetchCustoAtendimento(30),
     ]);
     // Resgate (migration 00097): sem a tabela, a seção só não aparece.
-    const [resgates, resumoResgate] = await Promise.all([fetchResgates(), fetchResumoResgate()]);
-    dados = { abertas, respondidas, aprendizados, resumo, custoHoje, custo30, resgates, resumoResgate };
+    const [resgates, resumoResgate, emails] = await Promise.all([fetchResgates(), fetchResumoResgate(), fetchEmailsRecebidos()]);
+    dados = { abertas, respondidas, aprendizados, resumo, custoHoje, custo30, resgates, resumoResgate, emails };
   } catch (e) {
     return (
       <>
@@ -174,7 +176,7 @@ export default async function AtendimentoPage() {
     );
   }
 
-  const { abertas, respondidas, aprendizados, resumo, custoHoje, custo30, resgates, resumoResgate } = dados;
+  const { abertas, respondidas, aprendizados, resumo, custoHoje, custo30, resgates, resumoResgate, emails } = dados;
   return (
     <>
       <PageHeader
@@ -216,6 +218,58 @@ export default async function AtendimentoPage() {
           </div>
         )}
       </section>
+
+      {emails !== null && (
+        <section id="emails" className="mb-10">
+          <h2 className="mb-1 text-lg font-bold text-ninho-grafite">Respostas por e-mail ({emails.length})</h2>
+          <p className="mb-3 text-sm text-ninho-cinza">
+            Quem respondeu um e-mail do Ninho. A Nina lê: quem pediu para parar é descadastrado na hora (e-mail, push e lembretes);
+            o que precisa de você vira pergunta em &quot;Esperando resposta&quot;. A cópia continua no Gmail do Ninho.
+          </p>
+          {emails.length === 0 ? (
+            <p className="rounded-2xl border border-ninho-borda bg-white p-5 text-sm text-ninho-cinza">Nenhuma resposta por e-mail ainda.</p>
+          ) : (
+            <div className="overflow-x-auto rounded-2xl border border-ninho-borda bg-white">
+              <table className="w-full text-sm">
+                <thead className="bg-ninho-nuvem text-left text-xs text-ninho-cinza">
+                  <tr>
+                    <th className="px-4 py-2.5">Quando</th>
+                    <th className="px-4 py-2.5">Quem</th>
+                    <th className="px-4 py-2.5">O que a Nina fez</th>
+                    <th className="px-4 py-2.5">O que a pessoa disse</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {emails.map((m) => (
+                    <tr key={m.id} className="border-t border-ninho-borda align-top">
+                      <td className="whitespace-nowrap px-4 py-2.5 text-ninho-cinza">{quando(m.recebido_em)}</td>
+                      <td className="px-4 py-2.5">
+                        <b className="block">{m.nome ?? 'sem nome'}</b>
+                        <small className="text-ninho-cinza">{m.de}</small>
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <span
+                          className={`rounded-pill px-2.5 py-1 text-xs font-semibold ${
+                            m.decisao === 'erro' || m.decisao === 'sem_conta'
+                              ? 'bg-red-100 text-red-700'
+                              : m.decisao === 'pendencia'
+                                ? 'bg-ninho-roxo-suave text-ninho-roxo-escuro'
+                                : 'bg-ninho-nuvem text-ninho-cinza'
+                          }`}
+                        >
+                          {NOME_DECISAO_EMAIL[m.decisao]}
+                        </span>
+                        {m.resumo && <small className="mt-1.5 block text-ninho-cinza">{m.resumo}</small>}
+                      </td>
+                      <td className="max-w-md whitespace-pre-line px-4 py-2.5">{m.texto || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
 
       {resumoResgate.ativo !== null && (
         <section id="resgates" className="mb-10">

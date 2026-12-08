@@ -118,6 +118,44 @@ export async function fetchPendencias(status: StatusPendencia[], limite = 50): P
   }));
 }
 
+/** Resposta a um e-mail do Ninho (migration 00210 do Ninho-expo): a Nina lê e
+ *  descadastra, abre pendência ou só registra. */
+export interface EmailRecebido {
+  id: string;
+  recebido_em: string;
+  de: string;
+  assunto: string | null;
+  texto: string | null;
+  decisao: 'descadastrou' | 'pendencia' | 'registrado' | 'sem_conta' | 'automatico' | 'erro';
+  resumo: string | null;
+  nome: string | null;
+}
+
+export const NOME_DECISAO_EMAIL: Record<EmailRecebido['decisao'], string> = {
+  descadastrou: 'Pediu para parar · descadastrada',
+  pendencia: 'Virou pergunta para você',
+  registrado: 'Só registrado',
+  sem_conta: 'Sem conta no app',
+  automatico: 'Resposta automática',
+  erro: 'Erro · veja',
+};
+
+/** null = a migration 00210 ainda não foi aplicada (a seção não aparece). */
+export async function fetchEmailsRecebidos(limite = 30): Promise<EmailRecebido[] | null> {
+  const db = appDb();
+  const { data, error } = await db
+    .from('atendimento_emails')
+    .select('id, recebido_em, de, assunto, texto, decisao, resumo, profile_id')
+    .order('recebido_em', { ascending: false })
+    .limit(limite);
+  if (error) return null;
+  const linhas = (data ?? []) as (Omit<EmailRecebido, 'nome'> & { profile_id: string | null })[];
+  const ids = [...new Set(linhas.map((l) => l.profile_id).filter((x): x is string => !!x))];
+  const perfis = ids.length ? await db.from('profiles').select('id, full_name').in('id', ids) : { data: [] };
+  const nomes = new Map(((perfis.data ?? []) as { id: string; full_name: string | null }[]).map((p) => [p.id, p.full_name]));
+  return linhas.map(({ profile_id, ...l }) => ({ ...l, nome: profile_id ? nomes.get(profile_id) ?? null : null }));
+}
+
 export async function fetchAprendizados(): Promise<Aprendizado[]> {
   const { data, error } = await appDb()
     .from('atendimento_aprendizado')
