@@ -186,6 +186,10 @@ export function Sequencia({ d, idioma = 'pt' , etiqueta }: { d: DiaV3; etiqueta?
       pedacos: [],
       antes: cursor !== null && sn.a > cursor ? (sn.a - cursor) / 60000 : null,
       marcas: temNovidades ? ((porInicio.get(sn.a)?.marcas as string[] | undefined) ?? []) : null,
+      // Despertares da soneca (dono, 08/12/2026): o app passou a gravar
+      // "Despertou"/"Voltou a dormir" com observação na soneca também, e
+      // sem isto o que a família escreve numa soneca não chegava aqui.
+      desp: temNovidades ? (despertaresDe(porInicio.get(sn.a)) ?? []) : null,
       notas: typeof porInicio.get(sn.a)?.nota === 'string' ? [porInicio.get(sn.a)!.nota as string] : [],
     });
     cursor = sn.b;
