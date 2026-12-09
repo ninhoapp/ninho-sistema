@@ -2,7 +2,7 @@
  * Peças visuais do dashboard de Faturamento e lucro (dono, 09/12/2026):
  * gráfico mês a mês (faturado × gasto, com a linha do lucro e a projeção do
  * mês atual), pizza do gasto e entradas previstas por dia. SVG puro, sem
- * dependência, renderizado no servidor.
+ * dependência, renderizado no servidor. Valores em AED (dono, 09/12/2026).
  */
 
 const ROXO = '#9F86E0';
@@ -16,18 +16,18 @@ const BORDA = '#ECE6F5';
 export interface MesResultado {
   chave: string; // yyyy-mm
   rotulo: string; // "out"
-  faturado: number; // bruto, R$
-  projecaoExtra?: number; // bruto ainda por entrar no mês, R$
-  gasto: number; // R$
-  lucro: number; // R$
+  faturado: number; // bruto, AED
+  projecaoExtra?: number; // bruto ainda por entrar no mês, AED
+  gasto: number; // AED
+  lucro: number; // AED
   atual?: boolean;
 }
 
-/** "R$ 1,3 mil" / "R$ 332". */
-export function brlCurto(v: number): string {
-  const s = v < 0 ? '−' : '';
+/** "1,3 mil AED" / "332 AED". */
+export function valorCurto(v: number): string {
+  const sinal = v < 0 ? '−' : '';
   const a = Math.abs(v);
-  return a >= 1000 ? `${s}R$ ${(a / 1000).toFixed(1).replace('.', ',')} mil` : `${s}R$ ${Math.round(a)}`;
+  return a >= 1000 ? `${sinal}${(a / 1000).toFixed(1).replace('.', ',')} mil AED` : `${sinal}${Math.round(a)} AED`;
 }
 
 function passo(max: number): number {
@@ -68,7 +68,7 @@ export function MesAMesChart({ meses }: { meses: MesResultado[] }) {
       {linhas.map((v) => (
         <g key={v}>
           <line x1={esq} x2={W - 6} y1={y(v)} y2={y(v)} stroke={BORDA} />
-          <text x={esq - 6} y={y(v) + 3} textAnchor="end" fontSize="10" fill={CINZA}>{brlCurto(v).replace('R$ ', '')}</text>
+          <text x={esq - 6} y={y(v) + 3} textAnchor="end" fontSize="10" fill={CINZA}>{valorCurto(v).replace(' AED', '')}</text>
         </g>
       ))}
       <line x1={esq} x2={W - 6} y1={zero} y2={zero} stroke={GRAFITE} />
@@ -81,15 +81,15 @@ export function MesAMesChart({ meses }: { meses: MesResultado[] }) {
           <g key={m.chave}>
             {m.atual && <rect x={x - larg / 2 + 4} y={topo - 6} width={larg - 8} height={base - topo + 12} rx="10" fill="#FAF7FE" />}
             <rect x={x - barra - 2} y={zero - hf} width={barra} height={Math.max(hf, 1)} rx="3" fill={ROXO}>
-              <title>{`Faturado ${brlCurto(m.faturado)}`}</title>
+              <title>{`Faturado ${valorCurto(m.faturado)}`}</title>
             </rect>
             {hp > 0 && (
               <rect x={x - barra - 2} y={zero - hf - hp} width={barra} height={hp} rx="3" fill="url(#fin-hach)">
-                <title>{`Ainda vai entrar ${brlCurto(m.projecaoExtra ?? 0)}`}</title>
+                <title>{`Ainda vai entrar ${valorCurto(m.projecaoExtra ?? 0)}`}</title>
               </rect>
             )}
             <rect x={x + 2} y={zero - hg} width={barra} height={Math.max(hg, 1)} rx="3" fill={GASTO}>
-              <title>{`Gasto ${brlCurto(m.gasto)}`}</title>
+              <title>{`Gasto ${valorCurto(m.gasto)}`}</title>
             </rect>
             <text x={x} y={H + 12} textAnchor="middle" fontSize="12" fontWeight="600" fill={CINZA}>{m.rotulo}</text>
           </g>
@@ -112,7 +112,7 @@ export function MesAMesChart({ meses }: { meses: MesResultado[] }) {
             fontWeight="700"
             fill={m.lucro < 0 ? VERMELHO : VERDE}
           >
-            {brlCurto(m.lucro)}
+            {valorCurto(m.lucro)}
           </text>
         </g>
       ))}
@@ -186,7 +186,7 @@ export function EntradasPorDia({ dias }: { dias: { dia: string; valor: number }[
         return (
           <g key={d.dia}>
             <rect x={x} y={H - h} width={b} height={Math.max(h, d.valor > 0 ? 2 : 0)} rx="3" fill="#C9B8EE">
-              <title>{`${d.dia.slice(8, 10)}/${d.dia.slice(5, 7)}: ${brlCurto(d.valor)}`}</title>
+              <title>{`${d.dia.slice(8, 10)}/${d.dia.slice(5, 7)}: ${valorCurto(d.valor)}`}</title>
             </rect>
             {(i % marca === 0 || i === dias.length - 1) && (
               <text x={x + b / 2} y={H + 12} textAnchor="middle" fontSize="9" fill={CINZA}>{d.dia.slice(8, 10)}</text>

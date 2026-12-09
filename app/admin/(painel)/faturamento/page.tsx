@@ -9,7 +9,6 @@ import {
   custoAquisicao,
   type CustoAquisicao,
   custosDoMes,
-  formatBRL,
   isPagante,
   monthlyRevenueForUser,
   receitaBrutaDoMes,
@@ -22,7 +21,7 @@ import {
 } from '@/lib/metrics';
 import { AssinantesTable } from '@/components/admin/AssinantesTable';
 import { TEXTO_LIQUIDO, liquido, lojaDoSistema, type Loja } from '@/lib/precos';
-import { aedParaBrl, formatAED, TEXTO_CAMBIO } from '@/lib/cambio';
+import { aedParaBrl, BRL_POR_AED, formatAED, TEXTO_CAMBIO } from '@/lib/cambio';
 import { PageHeader } from '@/components/admin/PageHeader';
 import { StatCard } from '@/components/admin/StatCard';
 import { Notice } from '@/components/admin/Notice';
@@ -45,6 +44,11 @@ import { ORIGENS, ORIGEM_COR, ORIGEM_LABEL } from '@/lib/origem';
 import type { AppUser } from '@/lib/app-users';
 
 export const dynamic = 'force-dynamic';
+
+// Financeiro em AED (dono, 09/12/2026). As contas continuam em R$ por dentro
+// (a loja cobra em R$); a tela converte tudo pelo câmbio do painel.
+const paraAed = (brl: number) => brl / BRL_POR_AED;
+const emAed = (brl: number) => formatAED(paraAed(brl));
 
 
 
@@ -177,16 +181,16 @@ export default async function FaturamentoPage(props: { searchParams: Promise<{ m
   const diasRestantes: { dia: string; valor: number }[] = [];
   for (let d = Number(hojeDia.slice(8, 10)); d <= Number(diaNoPainel(fimAtual).slice(8, 10)); d++) {
     const dia = `${mesAtual}-${String(d).padStart(2, '0')}`;
-    diasRestantes.push({ dia, valor: prevAtualLista.filter((c) => c.dia === dia).reduce((s, c) => s + c.bruto, 0) });
+    diasRestantes.push({ dia, valor: paraAed(prevAtualLista.filter((c) => c.dia === dia).reduce((s, c) => s + c.bruto, 0)) });
   }
 
   const graficoMeses: MesResultado[] = resultados.map((r) => ({
     chave: r.chave,
     rotulo: rotuloMes(r.chave).split('/')[0],
-    faturado: r.bruto,
-    projecaoExtra: r.chave === mesAtual ? prevAtual.total.bruto : 0,
-    gasto: r.gasto,
-    lucro: r.chave === mesAtual ? projLucro : r.lucro,
+    faturado: paraAed(r.bruto),
+    projecaoExtra: r.chave === mesAtual ? paraAed(prevAtual.total.bruto) : 0,
+    gasto: paraAed(r.gasto),
+    lucro: paraAed(r.chave === mesAtual ? projLucro : r.lucro),
     atual: r.chave === mesAtual,
   }));
 
@@ -211,7 +215,7 @@ export default async function FaturamentoPage(props: { searchParams: Promise<{ m
     <>
       <PageHeader
         title="Faturamento e lucro"
-        subtitle={`Receita por caixa: conta o que a loja cobrou no mês. O anual entra inteiro no mês da compra e zera nos onze seguintes. Líquido = o que chega ao Ninho: ${TEXTO_LIQUIDO}. Despesas são lançadas em AED e convertidas para R$: ${TEXTO_CAMBIO}.`}
+        subtitle={`Tudo em AED: a receita das lojas (em R$) é convertida pelo câmbio do painel. Receita por caixa: conta o que a loja cobrou no mês. O anual entra inteiro no mês da compra e zera nos onze seguintes. Líquido = o que chega ao Ninho: ${TEXTO_LIQUIDO}. Câmbio: ${TEXTO_CAMBIO}. Mês calendário para receita e despesa.`}
         right={<MonthFilter value={mes} />}
       />
 
@@ -226,28 +230,28 @@ export default async function FaturamentoPage(props: { searchParams: Promise<{ m
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Cartao
           rotulo={`Faturado · todo o período`}
-          valor={formatBRL(receitaBrutaAcum)}
-          dica={`${desdeMes ? `Desde ${rotuloMes(desdeMes)} · ` : ''}chegou ${formatBRL(receitaLiquidaAcum)} · gasto ${formatBRL(pnlAcum.custoTotal)}`}
+          valor={emAed(receitaBrutaAcum)}
+          dica={`${desdeMes ? `Desde ${rotuloMes(desdeMes)} · ` : ''}chegou ${emAed(receitaLiquidaAcum)} · gasto ${emAed(pnlAcum.custoTotal)}`}
         />
         <Cartao
           rotulo="Lucro · todo o período"
-          valor={formatBRL(pnlAcum.lucro)}
+          valor={emAed(pnlAcum.lucro)}
           ruim={pnlAcum.lucro < 0}
-          dica={`Chegou ${formatBRL(receitaLiquidaAcum)} − gasto ${formatBRL(pnlAcum.custoTotal)}`}
+          dica={`Chegou ${emAed(receitaLiquidaAcum)} − gasto ${emAed(pnlAcum.custoTotal)}`}
         />
         <Cartao
           rotulo={`Faturado · ${rotuloMes(mes)}`}
-          valor={formatBRL(selBruto)}
+          valor={emAed(selBruto)}
           destaque
-          dica={ehAtual ? `Já cobrado até hoje (${hojeDia.slice(8, 10)}/${hojeDia.slice(5, 7)})` : `Chegou ${formatBRL(selLiq)}`}
-          projecao={ehAtual ? { valor: formatBRL(projBruto), texto: 'se ninguém cancelar' } : undefined}
+          dica={ehAtual ? `Já cobrado até hoje (${hojeDia.slice(8, 10)}/${hojeDia.slice(5, 7)})` : `Chegou ${emAed(selLiq)}`}
+          projecao={ehAtual ? { valor: emAed(projBruto), texto: 'se ninguém cancelar' } : undefined}
         />
         <Cartao
           rotulo={`Lucro · ${rotuloMes(mes)}`}
-          valor={formatBRL(pnl.lucro)}
+          valor={emAed(pnl.lucro)}
           ruim={pnl.lucro < 0}
-          dica={`Chegou ${formatBRL(selLiq)} − gasto ${formatBRL(pnl.custoTotal)}`}
-          projecao={ehAtual ? { valor: formatBRL(projLucro), texto: 'com o gasto lançado até hoje', ruim: projLucro < 0 } : undefined}
+          dica={`Chegou ${emAed(selLiq)} − gasto ${emAed(pnl.custoTotal)}`}
+          projecao={ehAtual ? { valor: emAed(projLucro), texto: 'com o gasto lançado até hoje', ruim: projLucro < 0 } : undefined}
         />
       </div>
 
@@ -264,8 +268,8 @@ export default async function FaturamentoPage(props: { searchParams: Promise<{ m
         </section>
         <section className="rounded-2xl border border-ninho-borda bg-white p-5">
           <h2 className="text-sm font-bold text-ninho-grafite">Para onde foi o dinheiro · todo o período</h2>
-          <p className="text-xs text-ninho-cinza">Gasto {formatBRL(pnlAcum.custoTotal)}</p>
-          <PizzaGasto fatias={fatias} formatar={formatBRL} />
+          <p className="text-xs text-ninho-cinza">Gasto {emAed(pnlAcum.custoTotal)}</p>
+          <PizzaGasto fatias={fatias} formatar={emAed} />
         </section>
       </div>
 
@@ -293,35 +297,35 @@ export default async function FaturamentoPage(props: { searchParams: Promise<{ m
                     {r.chave === mesAtual && <span className="text-ninho-cinza"> · até hoje</span>}
                   </Link>
                 </td>
-                <td className="px-2 py-2.5 text-right">{formatBRL(r.bruto)}</td>
-                <td className="px-2 py-2.5 text-right">{formatBRL(r.liq)}</td>
-                <td className="px-2 py-2.5 text-right">{formatBRL(r.gasto)}</td>
-                <td className={`px-2 py-2.5 text-right ${r.lucro < 0 ? 'text-red-600' : 'text-green-700'}`}>{formatBRL(r.lucro)}</td>
+                <td className="px-2 py-2.5 text-right">{emAed(r.bruto)}</td>
+                <td className="px-2 py-2.5 text-right">{emAed(r.liq)}</td>
+                <td className="px-2 py-2.5 text-right">{emAed(r.gasto)}</td>
+                <td className={`px-2 py-2.5 text-right ${r.lucro < 0 ? 'text-red-600' : 'text-green-700'}`}>{emAed(r.lucro)}</td>
                 <td className={`px-2 py-2.5 text-right ${r.lucro < 0 ? 'text-red-600' : 'text-green-700'}`}>{margem(r.lucro, r.liq)}</td>
               </tr>
             ))}
             <tr className="border-b border-ninho-borda italic text-ninho-cinza">
               <td className="px-2 py-2.5">{rotuloMes(mesAtual)} · projeção</td>
-              <td className="px-2 py-2.5 text-right">{formatBRL(projBruto)}</td>
-              <td className="px-2 py-2.5 text-right">{formatBRL(projLiq)}</td>
-              <td className="px-2 py-2.5 text-right">{formatBRL(atualRes.gasto)} até hoje</td>
-              <td className={`px-2 py-2.5 text-right ${projLucro < 0 ? 'text-red-600' : 'text-green-700'}`}>{formatBRL(projLucro)}</td>
+              <td className="px-2 py-2.5 text-right">{emAed(projBruto)}</td>
+              <td className="px-2 py-2.5 text-right">{emAed(projLiq)}</td>
+              <td className="px-2 py-2.5 text-right">{emAed(atualRes.gasto)} até hoje</td>
+              <td className={`px-2 py-2.5 text-right ${projLucro < 0 ? 'text-red-600' : 'text-green-700'}`}>{emAed(projLucro)}</td>
               <td className="px-2 py-2.5 text-right">{margem(projLucro, projLiq)}</td>
             </tr>
             <tr className="border-b border-ninho-borda italic text-ninho-cinza">
               <td className="px-2 py-2.5">{rotuloMes(mesProx)} · previsão</td>
-              <td className="px-2 py-2.5 text-right">{formatBRL(prevProx.total.bruto)}</td>
-              <td className="px-2 py-2.5 text-right">{formatBRL(prevProx.total.liquido)}</td>
-              <td className="px-2 py-2.5 text-right">{formatBRL(fixosProx)} fixos + anúncios</td>
+              <td className="px-2 py-2.5 text-right">{emAed(prevProx.total.bruto)}</td>
+              <td className="px-2 py-2.5 text-right">{emAed(prevProx.total.liquido)}</td>
+              <td className="px-2 py-2.5 text-right">{emAed(fixosProx)} fixos + anúncios</td>
               <td className="px-2 py-2.5 text-right">—</td>
               <td className="px-2 py-2.5 text-right">—</td>
             </tr>
             <tr className="font-bold">
               <td className="px-2 py-2.5">Total</td>
-              <td className="px-2 py-2.5 text-right">{formatBRL(receitaBrutaAcum)}</td>
-              <td className="px-2 py-2.5 text-right">{formatBRL(receitaLiquidaAcum)}</td>
-              <td className="px-2 py-2.5 text-right">{formatBRL(pnlAcum.custoTotal)}</td>
-              <td className={`px-2 py-2.5 text-right ${pnlAcum.lucro < 0 ? 'text-red-600' : 'text-green-700'}`}>{formatBRL(pnlAcum.lucro)}</td>
+              <td className="px-2 py-2.5 text-right">{emAed(receitaBrutaAcum)}</td>
+              <td className="px-2 py-2.5 text-right">{emAed(receitaLiquidaAcum)}</td>
+              <td className="px-2 py-2.5 text-right">{emAed(pnlAcum.custoTotal)}</td>
+              <td className={`px-2 py-2.5 text-right ${pnlAcum.lucro < 0 ? 'text-red-600' : 'text-green-700'}`}>{emAed(pnlAcum.lucro)}</td>
               <td className={`px-2 py-2.5 text-right ${pnlAcum.lucro < 0 ? 'text-red-600' : 'text-green-700'}`}>{margem(pnlAcum.lucro, receitaLiquidaAcum)}</td>
             </tr>
           </tbody>
@@ -340,13 +344,13 @@ export default async function FaturamentoPage(props: { searchParams: Promise<{ m
             { valor: prevAtual.renovacao.bruto, cor: '#E5DBF8' },
           ]} />
           <ul className="divide-y divide-ninho-borda text-sm">
-            <li className="flex justify-between gap-3 py-2"><span>✅ Já cobrado (até {hojeDia.slice(8, 10)}/{hojeDia.slice(5, 7)})</span><span>{formatBRL(atualRes.bruto)}</span></li>
-            <li className="flex justify-between gap-3 py-2"><span>💳 Teste com cartão na loja que cobra até o fim do mês ({prevAtual.cartao.cobrancas})</span><span>{formatBRL(prevAtual.cartao.bruto)}</span></li>
-            <li className="flex justify-between gap-3 py-2"><span>🔁 Renovações até o fim do mês ({prevAtual.renovacao.cobrancas})</span><span>{formatBRL(prevAtual.renovacao.bruto)}</span></li>
-            <li className="flex justify-between gap-3 py-2 font-bold"><span>Projeção do mês</span><span>{formatBRL(projBruto)}</span></li>
+            <li className="flex justify-between gap-3 py-2"><span>✅ Já cobrado (até {hojeDia.slice(8, 10)}/{hojeDia.slice(5, 7)})</span><span>{emAed(atualRes.bruto)}</span></li>
+            <li className="flex justify-between gap-3 py-2"><span>💳 Teste com cartão na loja que cobra até o fim do mês ({prevAtual.cartao.cobrancas})</span><span>{emAed(prevAtual.cartao.bruto)}</span></li>
+            <li className="flex justify-between gap-3 py-2"><span>🔁 Renovações até o fim do mês ({prevAtual.renovacao.cobrancas})</span><span>{emAed(prevAtual.renovacao.bruto)}</span></li>
+            <li className="flex justify-between gap-3 py-2 font-bold"><span>Projeção do mês</span><span>{emAed(projBruto)}</span></li>
           </ul>
           <p className="mt-2 text-xs text-ninho-cinza">
-            Chega ao Ninho {formatBRL(projLiq)} (sem imposto e taxa da loja). Quem cancela o teste, tira o cartão
+            Chega ao Ninho {emAed(projLiq)} (sem imposto e taxa da loja). Quem cancela o teste, tira o cartão
             ou cancela a assinatura sai da conta na hora; quem é cobrado passa de &quot;vai entrar&quot; para &quot;já cobrado&quot;.
           </p>
         </section>
@@ -409,11 +413,11 @@ export default async function FaturamentoPage(props: { searchParams: Promise<{ m
         <StatCard label="Anuais" value={anuais} />
         <StatCard
           label="MRR líquido"
-          value={formatBRL(mrrLiquido)}
+          value={emAed(mrrLiquido)}
           hint="Recorrência, anual diluído por 12"
           compactHint
         />
-        <StatCard label="Repasses do mês" value={formatBRL(pnl.repasses)} />
+        <StatCard label="Repasses do mês" value={emAed(pnl.repasses)} />
         <StatCard
           label="Taxa de conversão"
           value={`${conversao.taxa.toFixed(1)}%`}

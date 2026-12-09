@@ -8,13 +8,16 @@ import { ExportExcelButton } from '@/components/admin/ExportExcelButton';
 import { CopyAll } from '@/components/admin/CopyAll';
 import { DualScrollTable, useLargurasColunas } from '@/components/admin/TabelaPessoas';
 import {
-  formatBRL,
   formatDate,
   priceForUser,
   planoLabel,
   cicloDoUsuario,
   receitaNoMes,
 } from '@/lib/metrics';
+import { BRL_POR_AED, formatAED } from '@/lib/cambio';
+
+// Financeiro em AED (dono, 09/12/2026): preço da loja (R$) convertido.
+const formatBRL = (brl: number) => formatAED(brl / BRL_POR_AED);
 import { FATOR_LIQUIDO, LOJA_LABEL, TEXTO_LIQUIDO, liquido, type Loja } from '@/lib/precos';
 import { ORIGEM_COR, ORIGEM_LABEL } from '@/lib/origem';
 import type { GrupoTeste } from '@/lib/teste-paywall';
