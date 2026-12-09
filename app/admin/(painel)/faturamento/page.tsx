@@ -20,7 +20,6 @@ import {
   taxaConversaoNascidos,
   taxaConversaoHint,
 } from '@/lib/metrics';
-import { DivergingBarChart, type DBar } from '@/components/admin/DivergingBarChart';
 import { AssinantesTable } from '@/components/admin/AssinantesTable';
 import { TEXTO_LIQUIDO, liquido, lojaDoSistema, type Loja } from '@/lib/precos';
 import { aedParaBrl, formatAED, TEXTO_CAMBIO } from '@/lib/cambio';
@@ -30,9 +29,18 @@ import { Notice } from '@/components/admin/Notice';
 import { BarChart } from '@/components/admin/BarChart';
 import { MonthFilter } from '@/components/admin/MonthFilter';
 import { VerticalBarChart } from '@/components/admin/VerticalBarChart';
-import { bucketByMonth, mesNoPainel, ultimosMeses } from '@/lib/dashboard-charts';
+import { bucketByMonth, mesesEntre, mesNoPainel, rotuloMes } from '@/lib/dashboard-charts';
+import { canalDoCusto } from '@/lib/metrics';
+import { cobrancasPrevistas, diaNoPainel, somaPrevista } from '@/lib/projecao-receita';
+import {
+  BarraProjecao,
+  EntradasPorDia,
+  MesAMesChart,
+  PizzaGasto,
+  type MesResultado,
+} from '@/components/admin/PainelFinanceiro';
+import Link from 'next/link';
 import { repasseConfirmado } from '@/lib/parceiros';
-import { IconCash, IconCard, IconServer, IconScale } from '@/components/admin/icons';
 import { ORIGENS, ORIGEM_COR, ORIGEM_LABEL } from '@/lib/origem';
 import type { AppUser } from '@/lib/app-users';
 
@@ -131,34 +139,73 @@ export default async function FaturamentoPage(props: { searchParams: Promise<{ m
     users.filter((u) => u.assinouEm && (isPagante(u) || u.estado === 'churn')).map((u) => u.assinouEm as string),
     7,
   );
-  const receitaPorMes = ultimosMeses(7).map((mm) => ({
-    label: mm.label,
-    value: receitaBrutaDoMes(users, mm.key),
-    highlight: mm.atual,
+  // ── Dashboard mês a mês (dono, 09/12/2026) ─────────────────────────────
+  // Mês CALENDÁRIO para tudo: receita pelo mês da cobrança da loja, despesa
+  // pelo mês da data da cobrança (migration 00214).
+  const repassesDoMes = (chave: string) =>
+    repasses.concat(parceirosConf.map((x) => comoRepasse(x.perfil, x.conf.porCompetencia[chave] ?? 0)));
+  const primeiroCusto = custosAteHoje.map((c) => c.ref_month.slice(0, 7)).sort()[0] ?? mesAtual;
+  const inicio = [desdeMes ?? mesAtual, primeiroCusto].sort()[0];
+  const chavesMeses = mesesEntre(inicio, mesAtual);
+  const resultados = chavesMeses.map((chave) => {
+    const bruto = receitaBrutaDoMes(users, chave);
+    const liq = receitaLiquidaDoMes(users, chave, lojaDe);
+    const r = buildPnL(liq, custos, repassesDoMes(chave), chave);
+    return { chave, bruto, liq, gasto: r.custoTotal, lucro: r.lucro };
+  });
+
+  // Projeção: o que ainda entra até o fim do mês atual e no mês seguinte, se
+  // ninguém cancelar (renovações + quem está com cartão nos dias grátis).
+  const agora = new Date();
+  const [anoAtual, mesNum] = mesAtual.split('-').map(Number);
+  // Fim do mês no fuso do painel (Dubai, UTC+4).
+  const fimDoMes = (ano: number, m: number) => new Date(Date.UTC(ano, m, 1) - 4 * 3600_000 - 1);
+  const fimAtual = fimDoMes(anoAtual, mesNum);
+  const fimProx = fimDoMes(anoAtual, mesNum + 1);
+  const mesProx = mesesEntre(mesAtual, diaNoPainel(new Date(fimProx.getTime())).slice(0, 7))[1] ?? mesAtual;
+  const prevAtualLista = cobrancasPrevistas(users, agora, fimAtual, lojaDe);
+  const prevAtual = somaPrevista(prevAtualLista);
+  const prevProx = somaPrevista(cobrancasPrevistas(users, fimAtual, fimProx, lojaDe));
+  const atualRes = resultados.find((r) => r.chave === mesAtual) ?? { chave: mesAtual, bruto: 0, liq: 0, gasto: 0, lucro: 0 };
+  const projBruto = atualRes.bruto + prevAtual.total.bruto;
+  const projLiq = atualRes.liq + prevAtual.total.liquido;
+  const projLucro = projLiq - atualRes.gasto;
+  const fixosProx = aedParaBrl(custosDoMes(custos, mesProx).total);
+
+  // Entradas previstas por dia, de amanhã ao fim do mês.
+  const hojeDia = diaNoPainel(agora);
+  const diasRestantes: { dia: string; valor: number }[] = [];
+  for (let d = Number(hojeDia.slice(8, 10)); d <= Number(diaNoPainel(fimAtual).slice(8, 10)); d++) {
+    const dia = `${mesAtual}-${String(d).padStart(2, '0')}`;
+    diasRestantes.push({ dia, valor: prevAtualLista.filter((c) => c.dia === dia).reduce((s, c) => s + c.bruto, 0) });
+  }
+
+  const graficoMeses: MesResultado[] = resultados.map((r) => ({
+    chave: r.chave,
+    rotulo: rotuloMes(r.chave).split('/')[0],
+    faturado: r.bruto,
+    projecaoExtra: r.chave === mesAtual ? prevAtual.total.bruto : 0,
+    gasto: r.gasto,
+    lucro: r.chave === mesAtual ? projLucro : r.lucro,
+    atual: r.chave === mesAtual,
   }));
 
-  // Valor curto pro gráfico ("R$ 494", "R$ 1,5 mil"): com 7 barras lado a
-  // lado no celular, "R$ 1.493,50" não cabe e quebraria no meio do número.
-  const brlCurto = (v: number) =>
-    v >= 1000 ? `R$ ${(v / 1000).toFixed(1).replace('.', ',')} mil` : `R$ ${Math.round(v)}`;
+  // Para onde foi o dinheiro (todo o período, em R$).
+  const somaAed = (f: (c: (typeof custos)[number]) => boolean) =>
+    aedParaBrl(custosAteHoje.filter(f).reduce((s, c) => s + Number(c.amount), 0));
+  const fatias = [
+    { label: 'Apple Ads', valor: somaAed((c) => c.category === 'marketing' && canalDoCusto(c) === 'apple'), cor: '#9F86E0' },
+    { label: 'Meta Ads', valor: somaAed((c) => c.category === 'marketing' && canalDoCusto(c) === 'meta'), cor: '#3D8BFF' },
+    { label: 'Outros de marketing (vídeo, criativo)', valor: somaAed((c) => c.category === 'marketing' && canalDoCusto(c) === 'outros'), cor: '#E0789E' },
+    { label: 'App (servidor, e-mail, build, IA)', valor: somaAed((c) => c.category === 'app'), cor: '#FFB020' },
+    { label: 'Repasses', valor: pnlAcum.repasses, cor: '#C7CCD6' },
+  ];
 
-  // Resultado dos últimos 6 meses — agora com receita REAL por mês, porque
-  // cada cobrança tem data. Antes isto repetia a receita de hoje em todos os
-  // meses, e só os custos variavam.
-  const [anoRef, mesRef] = mes.split('-').map(Number);
-  const seisMeses: DBar[] = [];
-  for (let i = 5; i >= 0; i--) {
-    const d = new Date(anoRef, mesRef - 1 - i, 1);
-    const chave = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-    const c = custosDoMes(custos, chave);
-    // Despesas em AED → R$ antes de tirar da receita.
-    const resultado = receitaLiquidaDoMes(users, chave, lojaDe) - aedParaBrl(c.total);
-    seisMeses.push({
-      label: d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', ''),
-      value: resultado,
-      highlight: chave === mes,
-    });
-  }
+  const selRes = resultados.find((r) => r.chave === mes);
+  const selBruto = selRes?.bruto ?? receitaBruta;
+  const selLiq = selRes?.liq ?? receitaLiquida;
+  const ehAtual = mes === mesAtual;
+  const margem = (lucro: number, rec: number) => (rec > 0 ? `${Math.round((lucro / rec) * 100)}%` : '—');
 
   return (
     <>
@@ -176,97 +223,137 @@ export default async function FaturamentoPage(props: { searchParams: Promise<{ m
         </Notice>
       )}
 
-      <h2 className="mb-3 text-base font-bold text-ninho-grafite">
-        Todo o período{' '}
-        {desdeMes && (
-          <span className="font-normal text-ninho-cinza">· desde {desdeMes}</span>
-        )}
-      </h2>
-      <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        <StatCard
-          label="Receita bruta"
-          value={formatBRL(receitaBrutaAcum)}
-          hint="Tudo que a loja já cobrou"
-          compactHint
-          icon={<IconCash />}
+      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Cartao
+          rotulo={`Faturado · todo o período`}
+          valor={formatBRL(receitaBrutaAcum)}
+          dica={`${desdeMes ? `Desde ${rotuloMes(desdeMes)} · ` : ''}chegou ${formatBRL(receitaLiquidaAcum)} · gasto ${formatBRL(pnlAcum.custoTotal)}`}
         />
-        <StatCard
-          label="Receita líquida"
-          value={formatBRL(receitaLiquidaAcum)}
-          hint={`Bruto ${formatBRL(receitaBrutaAcum)} · imposto e taxa da loja já tirados`}
-          accent
-          icon={<IconCard />}
+        <Cartao
+          rotulo="Lucro · todo o período"
+          valor={formatBRL(pnlAcum.lucro)}
+          ruim={pnlAcum.lucro < 0}
+          dica={`Chegou ${formatBRL(receitaLiquidaAcum)} − gasto ${formatBRL(pnlAcum.custoTotal)}`}
         />
-        <StatCard
-          label="Custo total"
-          value={formatBRL(pnlAcum.custoTotal)}
-          hint="Despesas (AED → R$) + repasses"
-          compactHint
-          icon={<IconServer />}
+        <Cartao
+          rotulo={`Faturado · ${rotuloMes(mes)}`}
+          valor={formatBRL(selBruto)}
+          destaque
+          dica={ehAtual ? `Já cobrado até hoje (${hojeDia.slice(8, 10)}/${hojeDia.slice(5, 7)})` : `Chegou ${formatBRL(selLiq)}`}
+          projecao={ehAtual ? { valor: formatBRL(projBruto), texto: 'se ninguém cancelar' } : undefined}
         />
-        <StatCard
-          label="Lucro"
-          value={formatBRL(pnlAcum.lucro)}
-          hint={`Margem ${pnlAcum.margem.toFixed(1)}%`}
-          danger={pnlAcum.lucro < 0}
-          icon={<IconScale />}
-        />
-        <StatCard
-          label="Taxa de conversão"
-          value={`${conversao.taxa.toFixed(1)}%`}
-          hint={taxaConversaoHint(conversao)}
-          compactHint
-          accent
+        <Cartao
+          rotulo={`Lucro · ${rotuloMes(mes)}`}
+          valor={formatBRL(pnl.lucro)}
+          ruim={pnl.lucro < 0}
+          dica={`Chegou ${formatBRL(selLiq)} − gasto ${formatBRL(pnl.custoTotal)}`}
+          projecao={ehAtual ? { valor: formatBRL(projLucro), texto: 'com o gasto lançado até hoje', ruim: projLucro < 0 } : undefined}
         />
       </div>
 
-      <h2 className="mb-3 text-base font-bold text-ninho-grafite">Este mês · {mes}</h2>
-      <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          label="Receita bruta"
-          value={formatBRL(receitaBruta)}
-          hint={`Cobranças de ${mes}`}
-          compactHint
-          icon={<IconCash />}
-        />
-        <StatCard
-          label="Receita líquida"
-          value={formatBRL(receitaLiquida)}
-          hint={`Bruto ${formatBRL(receitaBruta)} · imposto e taxa da loja já tirados`}
-          accent
-          icon={<IconCard />}
-        />
-        <StatCard
-          label="Custo total"
-          value={formatBRL(pnl.custoTotal)}
-          hint={`Despesas ${formatAED(custosDoMes(custos, mes).total)} em R$ + repasses`}
-          icon={<IconServer />}
-        />
-        <StatCard
-          label="Lucro"
-          value={formatBRL(pnl.lucro)}
-          hint={`Margem ${pnl.margem.toFixed(1)}%`}
-          danger={pnl.lucro < 0}
-          icon={<IconScale />}
-        />
-      </div>
-
-      <div className="mb-8 grid gap-6 lg:grid-cols-2">
-        <section className="rounded-2xl border border-ninho-borda bg-white p-6">
-          <h2 className="mb-4 text-base font-bold text-ninho-grafite">
-            Assinantes novos por mês (últimos 7 meses)
-          </h2>
-          <VerticalBarChart data={assinantesPorMes} height={140} />
+      <div className="mb-6 grid gap-4 lg:grid-cols-[1.6fr_1fr]">
+        <section className="rounded-2xl border border-ninho-borda bg-white p-5">
+          <h2 className="text-sm font-bold text-ninho-grafite">Mês a mês: faturado, gasto e lucro</h2>
+          <div className="mb-1 mt-2 flex flex-wrap gap-4 text-xs text-ninho-cinza">
+            <span className="flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: '#9F86E0' }} />Faturado</span>
+            <span className="flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: 'repeating-linear-gradient(45deg,#C9B8EE 0 3px,#EDE4FB 3px 6px)' }} />Ainda vai entrar (mês atual)</span>
+            <span className="flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: '#F3A6A6' }} />Gasto</span>
+            <span className="flex items-center gap-1.5"><i className="inline-block h-0.5 w-3" style={{ background: '#1E1F25' }} />Lucro (mês atual: projetado)</span>
+          </div>
+          <MesAMesChart meses={graficoMeses} />
         </section>
-        <section className="rounded-2xl border border-ninho-borda bg-white p-6">
-          <h2 className="mb-4 text-base font-bold text-ninho-grafite">
-            Receita bruta por mês (últimos 7 meses)
-          </h2>
-          <VerticalBarChart
-            data={receitaPorMes}
-            height={140}
-            formatValue={brlCurto}
-          />
+        <section className="rounded-2xl border border-ninho-borda bg-white p-5">
+          <h2 className="text-sm font-bold text-ninho-grafite">Para onde foi o dinheiro · todo o período</h2>
+          <p className="text-xs text-ninho-cinza">Gasto {formatBRL(pnlAcum.custoTotal)}</p>
+          <PizzaGasto fatias={fatias} formatar={formatBRL} />
+        </section>
+      </div>
+
+      <h2 className="mb-2 text-sm font-bold text-ninho-grafite">
+        Mês a mês <span className="font-normal text-ninho-cinza">· clique num mês para ver os detalhes dele</span>
+      </h2>
+      <div className="mb-6 overflow-x-auto rounded-2xl border border-ninho-borda bg-white px-3">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-ninho-borda text-[11px] uppercase tracking-wide text-ninho-cinza">
+              <th className="px-2 py-2.5 text-left font-medium">Mês</th>
+              <th className="px-2 py-2.5 text-right font-medium">Faturado</th>
+              <th className="px-2 py-2.5 text-right font-medium">Chegou</th>
+              <th className="px-2 py-2.5 text-right font-medium">Gasto</th>
+              <th className="px-2 py-2.5 text-right font-medium">Lucro</th>
+              <th className="px-2 py-2.5 text-right font-medium">Margem</th>
+            </tr>
+          </thead>
+          <tbody>
+            {resultados.map((r) => (
+              <tr key={r.chave} className={`border-b border-ninho-borda ${r.chave === mes ? 'bg-[#FAF7FE]' : ''}`}>
+                <td className="px-2 py-2.5">
+                  <Link href={`?mes=${r.chave}`} className="hover:underline">
+                    <span className={r.chave === mes ? 'font-bold' : ''}>{rotuloMes(r.chave)}</span>
+                    {r.chave === mesAtual && <span className="text-ninho-cinza"> · até hoje</span>}
+                  </Link>
+                </td>
+                <td className="px-2 py-2.5 text-right">{formatBRL(r.bruto)}</td>
+                <td className="px-2 py-2.5 text-right">{formatBRL(r.liq)}</td>
+                <td className="px-2 py-2.5 text-right">{formatBRL(r.gasto)}</td>
+                <td className={`px-2 py-2.5 text-right ${r.lucro < 0 ? 'text-red-600' : 'text-green-700'}`}>{formatBRL(r.lucro)}</td>
+                <td className={`px-2 py-2.5 text-right ${r.lucro < 0 ? 'text-red-600' : 'text-green-700'}`}>{margem(r.lucro, r.liq)}</td>
+              </tr>
+            ))}
+            <tr className="border-b border-ninho-borda italic text-ninho-cinza">
+              <td className="px-2 py-2.5">{rotuloMes(mesAtual)} · projeção</td>
+              <td className="px-2 py-2.5 text-right">{formatBRL(projBruto)}</td>
+              <td className="px-2 py-2.5 text-right">{formatBRL(projLiq)}</td>
+              <td className="px-2 py-2.5 text-right">{formatBRL(atualRes.gasto)} até hoje</td>
+              <td className={`px-2 py-2.5 text-right ${projLucro < 0 ? 'text-red-600' : 'text-green-700'}`}>{formatBRL(projLucro)}</td>
+              <td className="px-2 py-2.5 text-right">{margem(projLucro, projLiq)}</td>
+            </tr>
+            <tr className="border-b border-ninho-borda italic text-ninho-cinza">
+              <td className="px-2 py-2.5">{rotuloMes(mesProx)} · previsão</td>
+              <td className="px-2 py-2.5 text-right">{formatBRL(prevProx.total.bruto)}</td>
+              <td className="px-2 py-2.5 text-right">{formatBRL(prevProx.total.liquido)}</td>
+              <td className="px-2 py-2.5 text-right">{formatBRL(fixosProx)} fixos + anúncios</td>
+              <td className="px-2 py-2.5 text-right">—</td>
+              <td className="px-2 py-2.5 text-right">—</td>
+            </tr>
+            <tr className="font-bold">
+              <td className="px-2 py-2.5">Total</td>
+              <td className="px-2 py-2.5 text-right">{formatBRL(receitaBrutaAcum)}</td>
+              <td className="px-2 py-2.5 text-right">{formatBRL(receitaLiquidaAcum)}</td>
+              <td className="px-2 py-2.5 text-right">{formatBRL(pnlAcum.custoTotal)}</td>
+              <td className={`px-2 py-2.5 text-right ${pnlAcum.lucro < 0 ? 'text-red-600' : 'text-green-700'}`}>{formatBRL(pnlAcum.lucro)}</td>
+              <td className={`px-2 py-2.5 text-right ${pnlAcum.lucro < 0 ? 'text-red-600' : 'text-green-700'}`}>{margem(pnlAcum.lucro, receitaLiquidaAcum)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2 className="mb-2 text-sm font-bold text-ninho-grafite">
+        {rotuloMes(mesAtual)}: o que já entrou e o que ainda vai entrar
+      </h2>
+      <div className="mb-8 grid gap-4 lg:grid-cols-[1.6fr_1fr]">
+        <section className="rounded-2xl border border-ninho-borda bg-white p-5">
+          <h3 className="text-sm font-bold text-ninho-grafite">Faturado do mês, se ninguém cancelar</h3>
+          <BarraProjecao partes={[
+            { valor: atualRes.bruto, cor: '#9F86E0' },
+            { valor: prevAtual.cartao.bruto, cor: '#C9B8EE' },
+            { valor: prevAtual.renovacao.bruto, cor: '#E5DBF8' },
+          ]} />
+          <ul className="divide-y divide-ninho-borda text-sm">
+            <li className="flex justify-between gap-3 py-2"><span>✅ Já cobrado (até {hojeDia.slice(8, 10)}/{hojeDia.slice(5, 7)})</span><span>{formatBRL(atualRes.bruto)}</span></li>
+            <li className="flex justify-between gap-3 py-2"><span>💳 Teste com cartão na loja que cobra até o fim do mês ({prevAtual.cartao.cobrancas})</span><span>{formatBRL(prevAtual.cartao.bruto)}</span></li>
+            <li className="flex justify-between gap-3 py-2"><span>🔁 Renovações até o fim do mês ({prevAtual.renovacao.cobrancas})</span><span>{formatBRL(prevAtual.renovacao.bruto)}</span></li>
+            <li className="flex justify-between gap-3 py-2 font-bold"><span>Projeção do mês</span><span>{formatBRL(projBruto)}</span></li>
+          </ul>
+          <p className="mt-2 text-xs text-ninho-cinza">
+            Chega ao Ninho {formatBRL(projLiq)} (sem imposto e taxa da loja). Quem cancela o teste, tira o cartão
+            ou cancela a assinatura sai da conta na hora; quem é cobrado passa de &quot;vai entrar&quot; para &quot;já cobrado&quot;.
+          </p>
+        </section>
+        <section className="rounded-2xl border border-ninho-borda bg-white p-5">
+          <h3 className="text-sm font-bold text-ninho-grafite">Próximos dias</h3>
+          <p className="mb-2 text-xs text-ninho-cinza">Quanto deve entrar por dia, até o fim do mês</p>
+          <EntradasPorDia dias={diasRestantes} />
         </section>
       </div>
 
@@ -311,7 +398,7 @@ export default async function FaturamentoPage(props: { searchParams: Promise<{ m
       </p>
 
       <h2 className="mb-3 text-base font-bold text-ninho-grafite">Assinantes</h2>
-      <div className="mb-2 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="mb-2 grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
         <StatCard
           label="Assinantes"
           value={m.pagantes}
@@ -327,7 +414,18 @@ export default async function FaturamentoPage(props: { searchParams: Promise<{ m
           compactHint
         />
         <StatCard label="Repasses do mês" value={formatBRL(pnl.repasses)} />
+        <StatCard
+          label="Taxa de conversão"
+          value={`${conversao.taxa.toFixed(1)}%`}
+          hint={taxaConversaoHint(conversao)}
+          compactHint
+          accent
+        />
       </div>
+      <section className="mb-2 mt-4 rounded-2xl border border-ninho-borda bg-white p-6">
+        <h2 className="mb-4 text-base font-bold text-ninho-grafite">Assinantes novos por mês (últimos 7 meses)</h2>
+        <VerticalBarChart data={assinantesPorMes} height={140} />
+      </section>
 
       <p className="mb-8 text-xs text-ninho-cinza">
         <strong>Receita bruta</strong> é caixa: só entra no mês em que a loja cobrou.{' '}
@@ -364,31 +462,6 @@ export default async function FaturamentoPage(props: { searchParams: Promise<{ m
         )}
       </p>
 
-      <h2 className="mb-3 text-base font-bold text-ninho-grafite">
-        Para onde vai o dinheiro — {mes}
-      </h2>
-      <div className="mb-8">
-        <BarChart
-          data={[
-            { label: 'Receita líquida', value: receitaLiquida, color: '#59B287' },
-            { label: 'Custos fixos', value: pnl.custosFixos, color: '#9F86E0' },
-            { label: 'Custos variáveis', value: pnl.custosVariaveis, color: '#7DB7F0' },
-            { label: 'Repasses', value: pnl.repasses, color: '#F5C24E' },
-            {
-              label: pnl.lucro >= 0 ? 'Lucro' : 'Prejuízo',
-              value: Math.abs(pnl.lucro),
-              color: pnl.lucro >= 0 ? '#4CAF74' : '#E85D5D',
-            },
-          ]}
-          formatValue={formatBRL}
-        />
-      </div>
-
-      <h2 className="mb-3 text-base font-bold text-ninho-grafite">Resultado — últimos 6 meses</h2>
-      <div className="mb-8">
-        <DivergingBarChart bars={seisMeses} />
-      </div>
-
       <AssinantesTable
         rows={pagantes}
         mes={mes}
@@ -401,5 +474,38 @@ export default async function FaturamentoPage(props: { searchParams: Promise<{ m
         )}
       />
     </>
+  );
+}
+
+function Cartao({
+  rotulo,
+  valor,
+  dica,
+  destaque = false,
+  ruim = false,
+  projecao,
+}: {
+  rotulo: string;
+  valor: string;
+  dica: string;
+  destaque?: boolean;
+  ruim?: boolean;
+  projecao?: { valor: string; texto: string; ruim?: boolean };
+}) {
+  const caixa = ruim ? 'border-red-200 bg-red-50' : destaque ? 'border-ninho-roxo bg-ninho-roxo-suave' : 'border-ninho-borda bg-white';
+  return (
+    <div className={`rounded-2xl border p-5 ${caixa}`}>
+      <p className="text-xs uppercase tracking-wide text-ninho-cinza">{rotulo}</p>
+      <p className={`mt-1 text-3xl font-bold ${ruim ? 'text-red-600' : 'text-ninho-roxo-escuro'}`}>{valor}</p>
+      <p className="mt-1 text-xs text-ninho-cinza">{dica}</p>
+      {projecao && (
+        <p className="mt-3 border-t border-dashed border-ninho-roxo/40 pt-2 text-xs text-ninho-grafite">
+          Projeção do mês:{' '}
+          <b className={projecao.ruim ? 'text-red-600' : 'text-ninho-roxo-escuro'}>{projecao.valor}</b>
+          <br />
+          {projecao.texto}
+        </p>
+      )}
+    </div>
   );
 }
