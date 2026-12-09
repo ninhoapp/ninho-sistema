@@ -134,7 +134,7 @@ export function SidebarNav({ role }: { role: Role }) {
             ) : (
               <p className="px-3 py-2 text-sm font-medium text-ninho-cinza">{cabeca}</p>
             )}
-            {(aberto || g.id === 'conta') && abas.length > 0 && (
+            {(aberto || g.id === 'conta' || g.id === 'atalhos') && abas.length > 0 && (
               <div className="ml-4 flex flex-col gap-0.5 border-l border-ninho-borda pl-2">
                 {abas.map((a) => (
                   <Link key={a.href} href={a.href} className={item(pathname === a.href)}>{a.label}</Link>

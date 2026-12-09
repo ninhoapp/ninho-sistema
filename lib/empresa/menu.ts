@@ -27,7 +27,7 @@ export interface GrupoMenu {
 export const COR_SETOR: Record<string, string> = {
   dir: '#7C5CD6', cre: '#4CAF74', fin: '#F7A83C',
   ate: '#3FB5AC', eng: '#655C7A', ven: '#A3A3AC', conta: '#9F86E0',
-  par: '#E0789E',
+  par: '#E0789E', atalhos: '#FFB020',
 };
 
 /**
@@ -47,6 +47,19 @@ export function andarDe(setorId: string): string {
 }
 
 export const MENU_ADMIN: GrupoMenu[] = [
+  // Mais usados (pedido do dono, 09/12/2026): primeira aba do menu, sempre
+  // aberta, com as telas que ele mais usa. São as MESMAS telas dos setores
+  // (só atalhos): a faixa de abas do topo continua sendo a do setor dono.
+  {
+    id: 'atalhos', nome: 'Mais usados', cor: COR_SETOR.atalhos,
+    abas: [
+      { href: '/admin/usuarios', label: 'Usuários ativos' },
+      { href: '/admin/teste-paywall', label: 'Teste de paywall' },
+      { href: '/admin/faturamento', label: 'Faturamento e lucro' },
+      { href: '/admin/despesas', label: 'Despesas' },
+      { href: '/admin/atendimento', label: 'Atendimento da Nina' },
+    ],
+  },
   {
     id: 'dir', nome: 'Diretoria', cor: COR_SETOR.dir, equipe: '/admin/empresa/dir',
     abas: [
@@ -131,6 +144,7 @@ export function abasDo(g: GrupoMenu): AbaMenu[] {
 /** O grupo dono de um endereço (para a faixa de abas no topo da tela). */
 export function grupoDe(pathname: string): GrupoMenu | null {
   for (const g of MENU_ADMIN) {
+    if (g.id === 'atalhos') continue; // atalhos não são dono de tela
     if (g.equipe && pathname === g.equipe) return g;
     if (g.abas.some((a) => pathname === a.href || pathname.startsWith(a.href + '/'))) return g;
   }
