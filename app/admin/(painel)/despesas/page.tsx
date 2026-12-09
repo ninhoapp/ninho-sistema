@@ -1,12 +1,11 @@
 import { requireRole } from '@/lib/auth/guard';
-import { listCosts, listCartoes, listCartaoPorCanal } from '@/lib/painel/store';
+import { listCosts } from '@/lib/painel/store';
 import { custosDoMes } from '@/lib/metrics';
 import { formatAED } from '@/lib/cambio';
 import { mesNoPainel } from '@/lib/dashboard-charts';
 import { PageHeader } from '@/components/admin/PageHeader';
 import { StatCard } from '@/components/admin/StatCard';
 import { CostsManager } from '@/components/admin/CostsManager';
-import { CartoesManager } from '@/components/admin/CartoesManager';
 import { MonthFilter } from '@/components/admin/MonthFilter';
 import { ConfirmButton } from '@/components/admin/ConfirmButton';
 import { zerarCustosDoMes } from '@/app/admin/(painel)/admin-actions';
@@ -22,7 +21,7 @@ export default async function DespesasPage(props: { searchParams: Promise<{ mes?
   const searchParams = await props.searchParams;
   await requireRole('admin');
   const mes = mesValido(searchParams.mes);
-  const [custos, cartoes, historico] = await Promise.all([listCosts(), listCartoes(), listCartaoPorCanal()]);
+  const custos = await listCosts();
 
   const doMes = custosDoMes(custos, mes);
   // Fixos ficam lançados para os meses seguintes: separa o que já aconteceu
@@ -40,7 +39,7 @@ export default async function DespesasPage(props: { searchParams: Promise<{ mes?
     <>
       <PageHeader
         title="Despesas"
-        subtitle="Custos de operar o Ninho, todos em AED (custo em US$ ou R$ entra convertido para AED). Cada despesa conta no mês em que a fatura do cartão fecha. Marketing fica separado de App porque é ele que vira CAC."
+        subtitle="Custos de operar o Ninho, todos em AED (custo em US$ ou R$ entra convertido para AED). Cada despesa conta pela data da cobrança: do dia 1 ao 27 é daquele mês; do dia 28 em diante, do mês seguinte. Marketing fica separado de App porque é ele que vira CAC."
         right={<MonthFilter value={mes} />}
       />
 
@@ -68,13 +67,7 @@ export default async function DespesasPage(props: { searchParams: Promise<{ mes?
         )}
       </div>
 
-      <CostsManager custos={custos} mesFiltro={mes} cartoes={cartoes} historico={historico} />
-
-      {cartoes.length > 0 && (
-        <div className="mt-6">
-          <CartoesManager cartoes={cartoes} historico={historico} />
-        </div>
-      )}
+      <CostsManager custos={custos} mesFiltro={mes} />
     </>
   );
 }

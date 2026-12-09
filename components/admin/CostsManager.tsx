@@ -8,7 +8,7 @@ import type { Cost } from '@/lib/painel/store';
 import { formatAED } from '@/lib/cambio';
 import { Tabela, Td } from '@/components/admin/Tabela';
 import { ExportExcelButton } from '@/components/admin/ExportExcelButton';
-import { cartaoDoCanal, mesDaFatura, nomeCartao, nomeMes, type Cartao, type CartaoCanal } from '@/lib/painel/cartoes';
+import { mesDaDespesa, nomeMes } from '@/lib/painel/cartoes';
 
 const inputCls =
   'w-full rounded-xl border border-ninho-borda bg-white px-3 py-2 text-sm text-ninho-grafite outline-none focus:border-ninho-roxo';
@@ -26,23 +26,17 @@ function Submit() {
   );
 }
 
-function mesAtual(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-}
-
 function hoje(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-/** "Entra na fatura de dezembro de 2026" para a data e o cartão escolhidos. */
-function MesDaFatura({ data, cartao, cartoes }: { data: string; cartao: string; cartoes: Cartao[] }) {
-  const c = cartoes.find((x) => x.id === cartao);
-  if (!data || !c) return null;
+/** "Entra em dezembro de 2026" para a data escolhida (até dia 27 é do mês; 28+ do seguinte). */
+function MesDaDespesa({ data }: { data: string }) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return null;
   return (
     <p className="text-xs text-ninho-roxo-escuro">
-      Entra em <strong>{nomeMes(mesDaFatura(data, c.dia_fechamento))}</strong> (o cartão fecha dia {c.dia_fechamento}).
+      Entra em <strong>{nomeMes(mesDaDespesa(data))}</strong> (até o dia 27 é do mês; do dia 28 em diante, do mês seguinte).
     </p>
   );
 }
@@ -50,21 +44,14 @@ function MesDaFatura({ data, cartao, cartoes }: { data: string; cartao: string; 
 export function CostsManager({
   custos,
   mesFiltro,
-  cartoes = [],
-  historico = [],
 }: {
   custos: Cost[];
   /** Quando informado, a tabela mostra só esse mês (yyyy-mm). */
   mesFiltro?: string;
-  /** Cartões da 00128. Vazio (antes da migration): o formulário volta a pedir o mês. */
-  cartoes?: Cartao[];
-  historico?: CartaoCanal[];
 }) {
   const [state, action] = useActionState<ActionState, FormData>(criarCusto, {});
   const [kind, setKind] = useState<'fixo' | 'variavel'>('fixo');
   const [data, setData] = useState(hoje());
-  const [cartao, setCartao] = useState(() => cartaoDoCanal(historico, 'ferramentas', hoje()) ?? cartoes[0]?.id ?? '');
-  const comCartao = cartoes.length > 0;
 
   const visiveis = mesFiltro
     ? custos.filter((c) => c.ref_month.slice(0, 7) === mesFiltro)
@@ -119,35 +106,16 @@ export function CostsManager({
               <option value="marketing">Marketing (vira CAC)</option>
             </select>
           </label>
-          {comCartao ? (
-            <>
-              <label className="text-xs text-ninho-cinza">
-                Data da cobrança
-                <input
-                  name="data_cobranca"
-                  type="date"
-                  value={data}
-                  onChange={(e) => setData(e.target.value)}
-                  className={`${inputCls} mt-1`}
-                />
-              </label>
-              <label className="text-xs text-ninho-cinza">
-                Cartão
-                <select name="cartao_id" value={cartao} onChange={(e) => setCartao(e.target.value)} className={`${inputCls} mt-1`}>
-                  {cartoes.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {nomeCartao(c)} · fecha dia {c.dia_fechamento}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </>
-          ) : (
-            <label className="text-xs text-ninho-cinza">
-              Mês de referência
-              <input name="ref_month" type="month" defaultValue={mesAtual()} className={`${inputCls} mt-1`} />
-            </label>
-          )}
+          <label className="text-xs text-ninho-cinza">
+            Data da cobrança
+            <input
+              name="data_cobranca"
+              type="date"
+              value={data}
+              onChange={(e) => setData(e.target.value)}
+              className={`${inputCls} mt-1`}
+            />
+          </label>
           {kind === 'fixo' && (
             <label className="text-xs text-ninho-cinza">
               Repetir até (opcional)
@@ -156,7 +124,7 @@ export function CostsManager({
           )}
         </div>
 
-        {comCartao && <MesDaFatura data={data} cartao={cartao} cartoes={cartoes} />}
+        <MesDaDespesa data={data} />
 
         {kind === 'fixo' && (
           <p className="text-xs text-ninho-cinza">
@@ -186,7 +154,7 @@ export function CostsManager({
         }
       >
         {visiveis.map((c) => (
-          <LinhaCusto key={c.id} c={c} cartoes={cartoes} />
+          <LinhaCusto key={c.id} c={c} />
         ))}
       </Tabela>
     </div>
@@ -227,7 +195,7 @@ function dataBr(d: string): string {
   return `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 }
 
-function LinhaCusto({ c, cartoes }: { c: Cost; cartoes: Cartao[] }) {
+function LinhaCusto({ c }: { c: Cost }) {
   const [editando, setEditando] = useState(false);
   const [state, action] = useActionState<ActionState, FormData>(async (prev, fd) => {
     const res = await salvarCusto(prev, fd);
@@ -257,27 +225,16 @@ function LinhaCusto({ c, cartoes }: { c: Cost; cartoes: Cartao[] }) {
         </Td>
         <Td>
           <div className="flex flex-col gap-1">
-            {cartoes.length > 0 && (
-              <>
-                <input
-                  form={formId}
-                  name="data_cobranca"
-                  type="date"
-                  defaultValue={c.data_cobranca ?? ''}
-                  className={campo}
-                  aria-label="Data da cobrança"
-                />
-                <select form={formId} name="cartao_id" defaultValue={c.cartao_id ?? cartoes[0]?.id} className={campo} aria-label="Cartão">
-                  {cartoes.map((k) => (
-                    <option key={k.id} value={k.id}>
-                      {nomeCartao(k)}
-                    </option>
-                  ))}
-                </select>
-              </>
-            )}
+            <input
+              form={formId}
+              name="data_cobranca"
+              type="date"
+              defaultValue={c.data_cobranca ?? ''}
+              className={campo}
+              aria-label="Data da cobrança"
+            />
             <input form={formId} name="ref_month" type="month" defaultValue={c.ref_month.slice(0, 7)} className={campo} aria-label="Mês (sem data)" />
-            {cartoes.length > 0 && <span className="text-[11px] text-ninho-cinza">Com data, o mês sai do cartão.</span>}
+            <span className="text-[11px] text-ninho-cinza">Com data, o mês sai dela: até dia 27 é do mês; 28+ do seguinte.</span>
           </div>
         </Td>
         <Td>
@@ -318,12 +275,7 @@ function LinhaCusto({ c, cartoes }: { c: Cost; cartoes: Cartao[] }) {
       <Td className="text-ninho-cinza">{c.kind === 'fixo' ? 'Fixo' : 'Variável'}</Td>
       <Td className="whitespace-nowrap text-ninho-cinza">
         {c.ref_month.slice(0, 7)}
-        {c.data_cobranca && (
-          <span className="block text-[11px]">
-            cobrado {dataBr(c.data_cobranca)}
-            {c.cartao_id ? ` · ${cartoes.find((k) => k.id === c.cartao_id)?.nome ?? c.cartao_id}` : ''}
-          </span>
-        )}
+        {c.data_cobranca && <span className="block text-[11px]">cobrado {dataBr(c.data_cobranca)}</span>}
       </Td>
       <Td className="whitespace-nowrap font-semibold">{formatAED(Number(c.amount))}</Td>
       <Td>

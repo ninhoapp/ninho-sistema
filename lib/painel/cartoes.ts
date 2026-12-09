@@ -1,58 +1,26 @@
 /**
- * Cartões que pagam as despesas e a regra do mês da fatura (migration 00128
- * do Ninho-expo). Sem import de servidor: a tela de Despesas usa a mesma
+ * Mês de cada despesa. Sem import de servidor: a tela de Despesas usa a mesma
  * conta para mostrar "entra em dezembro" antes de lançar.
  *
- * Regra do dono (10/11/2026): a compra conta no mês em que a fatura do cartão
- * FECHA. Cartão que fecha dia 17: compra de 18/10 é de novembro. Quando a
- * verba acaba, o dono troca o canal para um cartão que já fechou, e o mês
- * sai sozinho pela troca registrada em painel.cartao_por_canal.
- * O banco faz a mesma conta (public.mes_da_fatura); mudou aqui, mude lá.
+ * Regra do dono (09/12/2026, migration 00209 do Ninho-expo), para TODA
+ * despesa e todas as datas, sem cartão e sem dia de fechamento:
+ *   • cobrado do dia 1 ao 27 → é daquele mês;
+ *   • cobrado do dia 28 em diante → é do mês seguinte.
+ * Ex.: dezembro vai de 28/11 a 27/12. O cartão não conta mais (o dono paga
+ * pela data de vencimento); as tabelas de cartão ficam no banco só como
+ * histórico. O banco faz a mesma conta (public.mes_da_despesa); mudou aqui,
+ * mude lá.
  */
 
-export interface Cartao {
-  id: string;
-  nome: string;
-  final4: string | null;
-  dia_fechamento: number;
-  dia_vencimento: number | null;
-  observacao: string | null;
-}
+export const ULTIMO_DIA_DO_MES = 27;
 
-export type Canal = 'meta_ads' | 'apple_ads' | 'ferramentas';
-
-export interface CartaoCanal {
-  canal: Canal;
-  desde: string; // yyyy-mm-dd
-  cartao_id: string;
-}
-
-export const CANAIS: Record<Canal, string> = {
-  meta_ads: 'Meta Ads',
-  apple_ads: 'Apple Ads',
-  ferramentas: 'Ferramentas e o resto',
-};
-
-/** Mês (yyyy-mm) da fatura em que cai uma compra do dia `dia` (yyyy-mm-dd). */
-export function mesDaFatura(dia: string, diaFechamento: number): string {
+/** Mês (yyyy-mm) de uma despesa cobrada no dia `dia` (yyyy-mm-dd): até o dia 27 é do mês, 28 em diante do seguinte. */
+export function mesDaDespesa(dia: string): string {
   const [y, m, d] = dia.split('-').map(Number);
-  if (d <= diaFechamento) return `${y}-${String(m).padStart(2, '0')}`;
+  if (d <= ULTIMO_DIA_DO_MES) return `${y}-${String(m).padStart(2, '0')}`;
   const ny = m === 12 ? y + 1 : y;
   const nm = m === 12 ? 1 : m + 1;
   return `${ny}-${String(nm).padStart(2, '0')}`;
-}
-
-/** Cartão que o canal usava no dia (o mais recente com `desde` <= dia). Cai em "ferramentas" se o canal não tiver. */
-export function cartaoDoCanal(historico: CartaoCanal[], canal: Canal, dia: string): string | null {
-  const achar = (c: Canal) =>
-    historico
-      .filter((h) => h.canal === c && h.desde <= dia)
-      .sort((a, b) => (a.desde < b.desde ? 1 : -1))[0]?.cartao_id ?? null;
-  return achar(canal) ?? achar('ferramentas');
-}
-
-export function nomeCartao(c: Cartao): string {
-  return c.final4 ? `${c.nome} (final ${c.final4})` : c.nome;
 }
 
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];

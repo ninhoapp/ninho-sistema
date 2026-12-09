@@ -14,7 +14,7 @@ import { painelDb, appDb } from '@/lib/supabase/server';
 import { lerTudo } from '@/lib/supabase/paginar';
 import { hashPassword } from '@/lib/auth/password';
 import type { Role } from '@/lib/auth/session';
-import type { Cartao, CartaoCanal, Canal } from '@/lib/painel/cartoes';
+import { mesDaDespesa } from '@/lib/painel/cartoes';
 
 export interface Perfil {
   id: string;
@@ -58,8 +58,9 @@ export interface Cost {
   created_at: string;
   /** Linha automática ('auto:meta_ads', 'nota:apple_ads:<nº>'); null = lançada à mão. */
   origem?: string | null;
-  /** Dia da cobrança no cartão. Com ela, o banco calcula o mês da fatura (00128). */
+  /** Dia da cobrança. Com ela, o banco calcula o mês (00209: até dia 27 é do mês, 28+ do seguinte). */
   data_cobranca?: string | null;
+  /** Histórico (00128): o cartão não conta mais para o mês. */
   cartao_id?: string | null;
 }
 
@@ -216,12 +217,16 @@ export async function setPassword(
 export async function listCosts(): Promise<Cost[]> {
   const sb = painelDb();
   const { data } = await sb.from('custos').select('*').order('ref_month', { ascending: false });
-  return (data as Cost[]) ?? [];
+  // Com data da cobrança, o mês sai dela pela regra 28→27 (00209), mesmo em
+  // linha antiga que o banco ainda guarda no mês da fatura do cartão.
+  return ((data as Cost[]) ?? []).map((c) =>
+    c.data_cobranca ? { ...c, ref_month: `${mesDaDespesa(c.data_cobranca.slice(0, 10))}-01` } : c
+  );
 }
 
 /**
- * Com `data_cobranca`, o mês sai do banco (gatilho da 00128: mês da fatura do
- * cartão); o `ref_month` mandado aqui é só o valor que a tela já calculou.
+ * Com `data_cobranca`, o mês sai do banco (gatilho da 00209: até dia 27 é do
+ * mês, 28+ do seguinte); o `ref_month` mandado aqui é só o valor que a tela já calculou.
  */
 export async function addCost(input: {
   label: string;
@@ -230,60 +235,10 @@ export async function addCost(input: {
   amount: number;
   ref_month: string;
   data_cobranca?: string | null;
-  cartao_id?: string | null;
 }) {
   const sb = painelDb();
   const { error } = await sb.from('custos').insert(input);
   return error ? { ok: false, error: error.message } : { ok: true };
-}
-
-// ── Cartões (00128) ───────────────────────────────────────
-export async function listCartoes(): Promise<Cartao[]> {
-  const { data, error } = await painelDb().from('cartoes').select('*').order('created_at');
-  if (error) {
-    // Antes da 00128 a tabela não existe: a tela segue sem a parte de cartões.
-    console.error('[painel] cartoes:', error.message);
-    return [];
-  }
-  return (data as Cartao[]) ?? [];
-}
-
-export async function listCartaoPorCanal(): Promise<CartaoCanal[]> {
-  const { data, error } = await painelDb().from('cartao_por_canal').select('canal,desde,cartao_id').order('desde');
-  if (error) {
-    console.error('[painel] cartao_por_canal:', error.message);
-    return [];
-  }
-  return (data as CartaoCanal[]) ?? [];
-}
-
-export async function addCartao(input: {
-  id: string;
-  nome: string;
-  final4: string | null;
-  dia_fechamento: number;
-  dia_vencimento: number | null;
-}) {
-  const { error } = await painelDb().from('cartoes').insert(input);
-  if (error?.code === '23505') return { ok: false, error: 'Já existe um cartão com esse nome.' };
-  return error ? { ok: false, error: error.message } : { ok: true };
-}
-
-/**
- * "A partir de `desde`, o canal paga no cartão X." Para a Meta, refaz na hora
- * as linhas automáticas de Despesas (cada dia vai para o mês da fatura do
- * cartão daquele dia). Notas da Apple já lançadas não mudam de mês sozinhas.
- */
-export async function trocarCartaoCanal(canal: Canal, desde: string, cartao_id: string) {
-  const { error } = await painelDb()
-    .from('cartao_por_canal')
-    .upsert({ canal, desde, cartao_id }, { onConflict: 'canal,desde' });
-  if (error) return { ok: false, error: error.message };
-  if (canal === 'meta_ads') {
-    const { error: e2 } = await appDb().rpc('registrar_gasto_diario', { p_canal: 'meta_ads', p_moeda: 'AED', p_dias: [] });
-    if (e2) return { ok: false, error: `Troca gravada, mas a Meta não foi refeita: ${e2.message}` };
-  }
-  return { ok: true };
 }
 
 /** Lança um custo fixo repetido em vários meses (de fromMonth até toMonth, inclusive). */
@@ -338,9 +293,8 @@ export async function updateCost(
     category: 'app' | 'marketing';
     amount: number;
     ref_month: string;
-    /** Mandar os dois (ou null nos dois): com data, o banco refaz o mês. */
+    /** Com data, o banco refaz o mês (até dia 27 é do mês; 28+ do seguinte). */
     data_cobranca?: string | null;
-    cartao_id?: string | null;
   }
 ) {
   const sb = painelDb();
