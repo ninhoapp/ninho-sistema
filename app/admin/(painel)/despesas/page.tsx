@@ -39,7 +39,7 @@ export default async function DespesasPage(props: { searchParams: Promise<{ mes?
     <>
       <PageHeader
         title="Despesas"
-        subtitle="Custos de operar o Ninho, todos em AED (custo em US$ ou R$ entra convertido para AED). Cada despesa conta pela data da cobrança: do dia 1 ao 27 é daquele mês; do dia 28 em diante, do mês seguinte. Marketing fica separado de App porque é ele que vira CAC."
+        subtitle="Custos de operar o Ninho, todos em AED (custo em US$ ou R$ entra convertido para AED). Cada despesa conta no mês da data da cobrança (mês calendário, igual ao faturamento). Marketing fica separado de App porque é ele que vira CAC."
         right={<MonthFilter value={mes} />}
       />
 

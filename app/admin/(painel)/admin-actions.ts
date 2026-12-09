@@ -169,9 +169,9 @@ export async function removerPerfil(fd: FormData) {
 
 // ── Custos ────────────────────────────────────────────────
 /**
- * Data da cobrança → mês (regra do dono, 09/12/2026, para toda data: até o
- * dia 27 é do mês, 28 em diante do seguinte; o banco confere com o gatilho da
- * 00209). Cartão não conta. Sem data, vale o mês digitado.
+ * Data da cobrança → mês calendário dela (regra do dono, 09/12/2026; o banco
+ * confere com o gatilho, migration 00214). Cartão não conta. Sem data, vale o
+ * mês digitado.
  */
 async function mesDoLancamento(fd: FormData): Promise<{ ref?: string; data?: string; error?: string }> {
   const data = String(fd.get('data_cobranca') || '').trim();

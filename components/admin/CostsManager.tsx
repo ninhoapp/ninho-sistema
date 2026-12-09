@@ -36,7 +36,7 @@ function MesDaDespesa({ data }: { data: string }) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return null;
   return (
     <p className="text-xs text-ninho-roxo-escuro">
-      Entra em <strong>{nomeMes(mesDaDespesa(data))}</strong> (até o dia 27 é do mês; do dia 28 em diante, do mês seguinte).
+      Entra em <strong>{nomeMes(mesDaDespesa(data))}</strong>.
     </p>
   );
 }
