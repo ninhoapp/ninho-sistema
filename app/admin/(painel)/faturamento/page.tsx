@@ -306,9 +306,9 @@ export default async function FaturamentoPage(props: { searchParams: Promise<{ m
         fatiasTotal={fatiasTotal}
         fatiasPorMes={fatiasPorMes}
         mesUrl={mes}
-        notaPrevisao={`Previsão de gasto = média por dia de cada anúncio × dias que faltam no mês (hoje faltam ${ritmo.diasRestantes}): ${ritmo.canais
+        notaPrevisao={`Cada par compara o AGORA com o FIM DO MÊS (colunas lilás). Previsão de faturado = o que já chegou + renovações + testes com cartão que cobram até o fim do mês, se ninguém cancelar. Previsão de gasto = o que já foi gasto + média por dia de cada anúncio × dias que faltam (hoje faltam ${ritmo.diasRestantes}): ${ritmo.canais
           .map((c) => `${c.nome} ${formatAED(c.porDia)}/dia`)
-          .join(' · ')} (${ritmo.diasPassados > 0 ? `o que já foi lançado ÷ ${ritmo.diasPassados} ${ritmo.diasPassados === 1 ? 'dia que passou' : 'dias que passaram'}` : 'média do mês anterior'}). No último dia do mês ela é zero. Previsão de lucro = o que deve chegar até o fim do mês (já chegou + renovações + testes com cartão) − gasto − previsão de gasto. ${rotuloMes(mesProx)}: fixos lançados + anúncios no ritmo de hoje.`}
+          .join(' · ')} (${ritmo.diasPassados > 0 ? `o que já foi lançado ÷ ${ritmo.diasPassados} ${ritmo.diasPassados === 1 ? 'dia que passou' : 'dias que passaram'}` : 'média do mês anterior'}); no último dia do mês não falta nada. Previsão de lucro = previsão de faturado − previsão de gasto. Mês fechado: a previsão é o próprio número. ${rotuloMes(mesProx)}: fixos lançados + anúncios no ritmo de hoje.`}
       />
 
       <h2 className="mb-3 text-base font-bold text-ninho-grafite">Custo de aquisição (AED por assinante novo)</h2>

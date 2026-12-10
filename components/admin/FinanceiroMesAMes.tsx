@@ -39,21 +39,23 @@ export interface LinhaMes {
   previsaoGasto: number;
 }
 
-type Col = 'mes' | 'chegou' | 'gasto' | 'prevGasto' | 'lucro' | 'prevLucro' | 'margem' | 'prevMargem';
+type Col = 'mes' | 'chegou' | 'prevChegou' | 'gasto' | 'prevGasto' | 'lucro' | 'prevLucro' | 'margem';
 
 const CABECALHOS: [Col, string][] = [
   ['mes', 'Mês'],
   ['chegou', 'Faturado (o que chegou)'],
+  ['prevChegou', 'Previsão de faturado'],
   ['gasto', 'Gasto'],
   ['prevGasto', 'Previsão de gasto'],
   ['lucro', 'Lucro'],
   ['prevLucro', 'Previsão de lucro'],
   ['margem', 'Margem'],
-  ['prevMargem', 'Previsão de margem'],
 ];
+/** Colunas de previsão (fim do mês): fundo lilás claro, ao lado do "agora". */
+const PREVISAO: Set<Col> = new Set(['prevChegou', 'prevGasto', 'prevLucro']);
 const COLUNAS: Col[] = CABECALHOS.map(([c]) => c);
-const LARGURAS = [150, 160, 130, 140, 130, 140, 100, 120];
-const COLUNAS_NUMERICAS: Set<Col> = new Set(['chegou', 'gasto', 'prevGasto', 'lucro', 'prevLucro', 'margem', 'prevMargem']);
+const LARGURAS = [150, 150, 150, 130, 140, 130, 140, 100];
+const COLUNAS_NUMERICAS: Set<Col> = new Set(['chegou', 'prevChegou', 'gasto', 'prevGasto', 'lucro', 'prevLucro', 'margem']);
 
 const SEM_FILTRO = () => Object.fromEntries(COLUNAS.map((c) => [c, null])) as Record<Col, Set<string> | null>;
 
@@ -67,13 +69,13 @@ const cor = (v: number | null) => (v === null ? 'text-ninho-cinza' : v < 0 ? 'te
 function numero(l: LinhaMes, c: Col): number | null {
   switch (c) {
     case 'mes': return null;
-    case 'chegou': return l.chegou;
+    case 'chegou': return l.tipo === 'futuro' ? null : l.chegou;
+    case 'prevChegou': return l.chegouPrevisto;
     case 'gasto': return l.tipo === 'futuro' ? null : l.gasto;
-    case 'prevGasto': return l.tipo === 'fechado' ? null : l.previsaoGasto;
+    case 'prevGasto': return l.gasto + l.previsaoGasto;
     case 'lucro': return lucroDe(l);
     case 'prevLucro': return prevLucroDe(l);
-    case 'margem': return pct(lucroDe(l), l.chegou);
-    case 'prevMargem': return pct(prevLucroDe(l), l.chegouPrevisto);
+    case 'margem': return l.tipo === 'futuro' ? null : pct(lucroDe(l), l.chegou);
   }
 }
 
@@ -81,7 +83,7 @@ function numero(l: LinhaMes, c: Col): number | null {
 function colValue(l: LinhaMes, c: Col): string {
   if (c === 'mes') return l.rotulo;
   const v = numero(l, c);
-  return c === 'margem' || c === 'prevMargem' ? textoPct(v) : textoAed(v);
+  return c === 'margem' ? textoPct(v) : textoAed(v);
 }
 
 function sortValue(l: LinhaMes, c: Col): number | string {
@@ -162,20 +164,20 @@ export function FinanceiroMesAMes({
     chegou: soma((l) => l.chegou),
     chegouPrev: soma((l) => l.chegouPrevisto),
     gasto: soma((l) => l.gasto),
-    prevGasto: soma((l) => l.previsaoGasto),
+    prevGasto: soma((l) => l.gasto + l.previsaoGasto),
   };
   const totLucro = tot.chegou - tot.gasto;
-  const totPrevLucro = tot.chegouPrev - tot.gasto - tot.prevGasto;
+  const totPrevLucro = tot.chegouPrev - tot.prevGasto;
 
   const paraExcel = filtradas.map((l) => ({
     Mês: l.rotulo,
-    'Faturado (o que chegou)': l.chegou,
+    'Faturado (o que chegou)': l.tipo === 'futuro' ? '' : l.chegou,
+    'Previsão de faturado': l.chegouPrevisto,
     Gasto: l.tipo === 'futuro' ? '' : l.gasto,
-    'Previsão de gasto': l.tipo === 'fechado' ? '' : l.previsaoGasto,
+    'Previsão de gasto': l.gasto + l.previsaoGasto,
     Lucro: lucroDe(l) ?? '',
     'Previsão de lucro': prevLucroDe(l),
-    Margem: textoPct(pct(lucroDe(l), l.chegou)),
-    'Previsão de margem': textoPct(pct(prevLucroDe(l), l.chegouPrevisto)),
+    Margem: colValue(l, 'margem'),
   }));
 
   const fatias = selecionado ? fatiasPorMes[selecionado] ?? [] : fatiasTotal;
@@ -255,6 +257,7 @@ export function FinanceiroMesAMes({
                   col={col}
                   onResize={(e) => iniciarArraste(e, i)}
                   label={label}
+                  className={PREVISAO.has(col) ? 'bg-[#FAF7FE] text-ninho-roxo-escuro' : ''}
                   filterOptions={filterOptions[col]}
                   filterSelected={filtros[col]}
                   onFilterChange={(v) => setFiltros((p) => ({ ...p, [col]: v }))}
@@ -289,14 +292,12 @@ export function FinanceiroMesAMes({
                     )}
                   </td>
                   <td className="whitespace-nowrap p-3">{colValue(l, 'chegou')}</td>
+                  <td className="whitespace-nowrap bg-[#FAF7FE] p-3 font-semibold text-ninho-roxo-escuro">{colValue(l, 'prevChegou')}</td>
                   <td className="whitespace-nowrap p-3">{colValue(l, 'gasto')}</td>
-                  <td className="whitespace-nowrap p-3 text-ninho-cinza">
-                    {l.tipo === 'fechado' ? '—' : `+ ${formatAED(l.previsaoGasto)}`}
-                  </td>
+                  <td className="whitespace-nowrap bg-[#FAF7FE] p-3 font-semibold">{colValue(l, 'prevGasto')}</td>
                   <td className={`whitespace-nowrap p-3 ${cor(lucro)}`}>{colValue(l, 'lucro')}</td>
-                  <td className={`whitespace-nowrap p-3 font-semibold ${cor(prevLucro)}`}>{colValue(l, 'prevLucro')}</td>
+                  <td className={`whitespace-nowrap bg-[#FAF7FE] p-3 font-semibold ${cor(prevLucro)}`}>{colValue(l, 'prevLucro')}</td>
                   <td className={`whitespace-nowrap p-3 ${cor(lucro)}`}>{colValue(l, 'margem')}</td>
-                  <td className={`whitespace-nowrap p-3 font-semibold ${cor(prevLucro)}`}>{colValue(l, 'prevMargem')}</td>
                 </tr>
               );
             })}
@@ -308,12 +309,12 @@ export function FinanceiroMesAMes({
                   Total{reais.length > 1 && reais.length !== meses.filter((m) => m.tipo !== 'futuro').length ? ` (${reais.length} meses)` : ''}
                 </td>
                 <td className="whitespace-nowrap p-3">{formatAED(tot.chegou)}</td>
+                <td className="whitespace-nowrap p-3 text-ninho-roxo-escuro">{formatAED(tot.chegouPrev)}</td>
                 <td className="whitespace-nowrap p-3">{formatAED(tot.gasto)}</td>
-                <td className="whitespace-nowrap p-3 text-ninho-cinza">+ {formatAED(tot.prevGasto)}</td>
+                <td className="whitespace-nowrap p-3">{formatAED(tot.prevGasto)}</td>
                 <td className={`whitespace-nowrap p-3 ${cor(totLucro)}`}>{formatAED(totLucro)}</td>
                 <td className={`whitespace-nowrap p-3 ${cor(totPrevLucro)}`}>{formatAED(totPrevLucro)}</td>
                 <td className={`whitespace-nowrap p-3 ${cor(totLucro)}`}>{textoPct(pct(totLucro, tot.chegou))}</td>
-                <td className={`whitespace-nowrap p-3 ${cor(totPrevLucro)}`}>{textoPct(pct(totPrevLucro, tot.chegouPrev))}</td>
               </tr>
             </tfoot>
           )}
