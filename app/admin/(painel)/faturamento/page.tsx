@@ -28,10 +28,11 @@ import { Notice } from '@/components/admin/Notice';
 import { BarChart } from '@/components/admin/BarChart';
 import { MonthFilter } from '@/components/admin/MonthFilter';
 import { VerticalBarChart } from '@/components/admin/VerticalBarChart';
-import { bucketByMonth, mesesEntre, mesNoPainel, rotuloMes } from '@/lib/dashboard-charts';
+import { bucketByMonth, mesesEntre, mesNoPainel, rotuloMes, ultimosMeses } from '@/lib/dashboard-charts';
+import { ritmoDeGasto } from '@/lib/projecao-gasto';
 import { canalDoCusto } from '@/lib/metrics';
 import { cobrancasPrevistas, diaNoPainel, somaPrevista } from '@/lib/projecao-receita';
-import { BarraProjecao, EntradasPorDia, type FatiaGasto, type MesResultado } from '@/components/admin/PainelFinanceiro';
+import { BarraProjecao, EntradasPorDia, valorCurto, type FatiaGasto, type MesResultado } from '@/components/admin/PainelFinanceiro';
 import { FinanceiroMesAMes } from '@/components/admin/FinanceiroMesAMes';
 import { repasseConfirmado } from '@/lib/parceiros';
 import { ORIGENS, ORIGEM_COR, ORIGEM_LABEL } from '@/lib/origem';
@@ -167,7 +168,6 @@ export default async function FaturamentoPage(props: { searchParams: Promise<{ m
   const atualRes = resultados.find((r) => r.chave === mesAtual) ?? { chave: mesAtual, bruto: 0, liq: 0, gasto: 0, lucro: 0 };
   const projBruto = atualRes.bruto + prevAtual.total.bruto;
   const projLiq = atualRes.liq + prevAtual.total.liquido;
-  const projLucro = projLiq - atualRes.gasto;
   const fixosProx = aedParaBrl(custosDoMes(custos, mesProx).total);
 
   // Entradas previstas por dia, de amanhã ao fim do mês.
@@ -178,15 +178,36 @@ export default async function FaturamentoPage(props: { searchParams: Promise<{ m
     diasRestantes.push({ dia, valor: paraAed(prevAtualLista.filter((c) => c.dia === dia).reduce((s, c) => s + c.bruto, 0)) });
   }
 
-  const graficoMeses: MesResultado[] = resultados.map((r) => ({
-    chave: r.chave,
-    rotulo: rotuloMes(r.chave).split('/')[0],
-    faturado: paraAed(r.bruto),
-    projecaoExtra: r.chave === mesAtual ? paraAed(prevAtual.total.bruto) : 0,
-    gasto: paraAed(r.gasto),
-    lucro: paraAed(r.chave === mesAtual ? projLucro : r.lucro),
-    atual: r.chave === mesAtual,
+  // Previsão de gasto (regra do dono, 10/12/2026): média por dia de cada
+  // anúncio no mês × dias que faltam. Em AED. Ver lib/projecao-gasto.ts.
+  const ritmo = ritmoDeGasto(custos, mesAtual, hojeDia);
+  const ritmoProx = ritmoDeGasto(custos, mesProx, hojeDia);
+  const prevGastoAtualBrl = aedParaBrl(ritmo.previsaoRestante);
+  const projLucro = projLiq - atualRes.gasto - prevGastoAtualBrl;
+  const prevGastoProxBrl = fixosProx + aedParaBrl(ritmoProx.previsaoRestante);
+
+  const graficoMeses: MesResultado[] = resultados.map((r) => {
+    const atual = r.chave === mesAtual;
+    return {
+      chave: r.chave,
+      rotulo: rotuloMes(r.chave).split('/')[0],
+      faturado: paraAed(r.liq),
+      projecaoExtra: atual ? paraAed(prevAtual.total.liquido) : 0,
+      gasto: paraAed(r.gasto),
+      gastoExtra: atual ? ritmo.previsaoRestante : 0,
+      lucro: paraAed(atual ? projLucro : r.lucro),
+      atual,
+    };
+  });
+
+  // Cards do fim (como era antes, dono 10/12/2026): assinantes novos e o que
+  // CHEGOU (líquido) por mês, lado a lado, últimos 7 meses.
+  const chegouPorMes = ultimosMeses(7).map((mm) => ({
+    label: mm.label,
+    value: paraAed(receitaLiquidaDoMes(users, mm.key, lojaDe)),
+    highlight: mm.atual,
   }));
+
 
   // Para onde foi o dinheiro, em AED: todo o período e cada mês (a pizza
   // troca quando o dono toca num mês do gráfico).
@@ -253,38 +274,41 @@ export default async function FaturamentoPage(props: { searchParams: Promise<{ m
           valor={emAed(pnl.lucro)}
           ruim={pnl.lucro < 0}
           dica={`Chegou ${emAed(selLiq)} − gasto ${emAed(pnl.custoTotal)}`}
-          projecao={ehAtual ? { valor: emAed(projLucro), texto: 'com o gasto lançado até hoje', ruim: projLucro < 0 } : undefined}
+          projecao={ehAtual ? { valor: emAed(projLucro), texto: `com a previsão de gasto (+${formatAED(ritmo.previsaoRestante)} até o fim do mês)`, ruim: projLucro < 0 } : undefined}
         />
       </div>
 
       <FinanceiroMesAMes
-        meses={resultados.map((r) => ({
-          chave: r.chave,
-          rotulo: rotuloMes(r.chave),
-          faturado: paraAed(r.bruto),
-          chegou: paraAed(r.liq),
-          gasto: paraAed(r.gasto),
-          lucro: paraAed(r.lucro),
-          atual: r.chave === mesAtual,
-        }))}
+        meses={[
+          ...resultados.map((r) => {
+            const atual = r.chave === mesAtual;
+            return {
+              chave: r.chave,
+              rotulo: rotuloMes(r.chave),
+              tipo: atual ? ('atual' as const) : ('fechado' as const),
+              chegou: paraAed(r.liq),
+              chegouPrevisto: paraAed(atual ? projLiq : r.liq),
+              gasto: paraAed(r.gasto),
+              previsaoGasto: atual ? ritmo.previsaoRestante : 0,
+            };
+          }),
+          {
+            chave: mesProx,
+            rotulo: rotuloMes(mesProx),
+            tipo: 'futuro' as const,
+            chegou: paraAed(prevProx.total.liquido),
+            chegouPrevisto: paraAed(prevProx.total.liquido),
+            gasto: 0,
+            previsaoGasto: paraAed(prevGastoProxBrl),
+          },
+        ]}
         grafico={graficoMeses}
-        projecao={{
-          rotulo: `${rotuloMes(mesAtual)} · projeção`,
-          faturado: paraAed(projBruto),
-          chegou: paraAed(projLiq),
-          gasto: `${emAed(atualRes.gasto)} até hoje`,
-          lucro: paraAed(projLucro),
-        }}
-        previsao={{
-          rotulo: `${rotuloMes(mesProx)} · previsão`,
-          faturado: paraAed(prevProx.total.bruto),
-          chegou: paraAed(prevProx.total.liquido),
-          gasto: `${emAed(fixosProx)} fixos + anúncios`,
-          lucro: null,
-        }}
         fatiasTotal={fatiasTotal}
         fatiasPorMes={fatiasPorMes}
         mesUrl={mes}
+        notaPrevisao={`Previsão de gasto = média por dia de cada anúncio × dias que faltam no mês (hoje faltam ${ritmo.diasRestantes}): ${ritmo.canais
+          .map((c) => `${c.nome} ${formatAED(c.porDia)}/dia`)
+          .join(' · ')} (${ritmo.diasPassados > 0 ? `o que já foi lançado ÷ ${ritmo.diasPassados} ${ritmo.diasPassados === 1 ? 'dia que passou' : 'dias que passaram'}` : 'média do mês anterior'}). No último dia do mês ela é zero. Previsão de lucro = o que deve chegar até o fim do mês (já chegou + renovações + testes com cartão) − gasto − previsão de gasto. ${rotuloMes(mesProx)}: fixos lançados + anúncios no ritmo de hoje.`}
       />
 
       <h2 className="mb-3 text-base font-bold text-ninho-grafite">Custo de aquisição (AED por assinante novo)</h2>
@@ -352,10 +376,16 @@ export default async function FaturamentoPage(props: { searchParams: Promise<{ m
           accent
         />
       </div>
-      <section className="mb-2 mt-4 rounded-2xl border border-ninho-borda bg-white p-6">
-        <h2 className="mb-4 text-base font-bold text-ninho-grafite">Assinantes novos por mês (últimos 7 meses)</h2>
-        <VerticalBarChart data={assinantesPorMes} height={140} />
-      </section>
+      <div className="mb-2 mt-4 grid gap-6 lg:grid-cols-2">
+        <section className="rounded-2xl border border-ninho-borda bg-white p-6">
+          <h2 className="mb-4 text-base font-bold text-ninho-grafite">Assinantes novos por mês (últimos 7 meses)</h2>
+          <VerticalBarChart data={assinantesPorMes} height={140} />
+        </section>
+        <section className="rounded-2xl border border-ninho-borda bg-white p-6">
+          <h2 className="mb-4 text-base font-bold text-ninho-grafite">Faturado por mês · o que chegou (últimos 7 meses)</h2>
+          <VerticalBarChart data={chegouPorMes} height={140} formatValue={valorCurto} />
+        </section>
+      </div>
 
       <p className="mb-8 text-xs text-ninho-cinza">
         <strong>Receita bruta</strong> é caixa: só entra no mês em que a loja cobrou.{' '}

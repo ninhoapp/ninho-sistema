@@ -224,14 +224,6 @@ export async function listCosts(): Promise<Cost[]> {
   );
 }
 
-/** Gasto dos anúncios dia a dia (painel.gasto_diario, gravado todo dia pela
- *  edge function lancar-gasto-anuncios; hoje só a Meta, canal 'meta_ads'). */
-export async function listGastoDiario(canal: string, desde: string): Promise<{ dia: string; valor: number }[]> {
-  const sb = painelDb();
-  const { data } = await sb.from('gasto_diario').select('dia, valor').eq('canal', canal).gte('dia', desde).order('dia');
-  return ((data as { dia: string; valor: number }[]) ?? []).map((d) => ({ dia: d.dia.slice(0, 10), valor: Number(d.valor) }));
-}
-
 /**
  * Com `data_cobranca`, o mês sai do banco (gatilho da 00209: até dia 27 é do
  * mês, 28+ do seguinte); o `ref_month` mandado aqui é só o valor que a tela já calculou.

@@ -1,5 +1,6 @@
 import { requireRole } from '@/lib/auth/guard';
-import { listCosts, listGastoDiario, type Cost } from '@/lib/painel/store';
+import { listCosts, type Cost } from '@/lib/painel/store';
+import { ritmoDeGasto } from '@/lib/projecao-gasto';
 import { canalDoCusto, custosDoMes } from '@/lib/metrics';
 import { formatAED } from '@/lib/cambio';
 import { mesNoPainel, rotuloMes } from '@/lib/dashboard-charts';
@@ -69,8 +70,8 @@ export default async function DespesasPage(props: { searchParams: Promise<{ mes?
   const [ano, mesN] = mes.split('-').map(Number);
   const diasNoMes = new Date(Date.UTC(ano, mesN, 0)).getUTCDate();
   const ehAtual = mes === mesAtual;
-  const diasPassados = ehAtual ? Number(hoje.slice(8, 10)) : mes < mesAtual ? diasNoMes : 0;
-  const diasRestantes = ehAtual ? diasNoMes - diasPassados : 0;
+  // Dias que já passaram: o de hoje não conta (no dia 11, passaram 10).
+  const diasPassados = ehAtual ? Number(hoje.slice(8, 10)) - 1 : mes < mesAtual ? diasNoMes : 0;
 
   const soma = (lista: Cost[], f: (c: Cost) => boolean) => lista.filter(f).reduce((t, c) => t + Number(c.amount), 0);
   const ehApple = (c: Cost) => c.category === 'marketing' && canalDoCusto(c) === 'apple';
@@ -81,14 +82,11 @@ export default async function DespesasPage(props: { searchParams: Promise<{ mes?
   const outrosMes = doMes.total - appleMes - metaMes - fixosMes;
   const mediaDia = (v: number) => (diasPassados > 0 ? v / diasPassados : 0);
 
-  // Média por dia que vem preenchida na simulação. Meta: últimos 7 dias
-  // fechados (painel.gasto_diario). Apple: notas cobradas nos últimos 30 dias.
-  const menosDias = (n: number) => diaNoPainel(new Date(agora.getTime() - n * 86_400_000));
-  const metaDias = (await listGastoDiario('meta_ads', menosDias(8))).filter((d) => d.dia < hoje).slice(-7);
-  const metaPorDia = metaDias.length ? metaDias.reduce((t, d) => t + d.valor, 0) / metaDias.length : mediaDia(metaMes);
-  const desde30 = menosDias(30);
-  const apple30 = soma(custos, (c) => ehApple(c) && !!c.data_cobranca && c.data_cobranca.slice(0, 10) > desde30 && c.data_cobranca.slice(0, 10) <= hoje);
-  const applePorDia = apple30 > 0 ? apple30 / 30 : mediaDia(appleMes);
+  // Média por dia (regra do dono, 10/12/2026, a mesma do Faturamento):
+  // lançado no mês ÷ dias que já passaram; no dia 1, a média do mês anterior.
+  // Previsão = média × dias que faltam depois de hoje (zero no último dia).
+  const ritmo = ritmoDeGasto(custos, mes, hoje);
+  const corCanal = { apple: '#9F86E0', meta: '#3D8BFF' } as const;
 
   return (
     <>
@@ -103,7 +101,7 @@ export default async function DespesasPage(props: { searchParams: Promise<{ mes?
         <StatCard
           label="Média por dia no mês"
           value={diasPassados > 0 ? formatAED(doMes.total / diasPassados) : '—'}
-          hint={diasPassados > 0 ? `Apple ${formatAED(mediaDia(appleMes))} · Meta ${formatAED(mediaDia(metaMes))} por dia (${diasPassados} dias)` : 'Mês ainda não começou'}
+          hint={diasPassados > 0 ? `Apple ${formatAED(mediaDia(appleMes))} · Meta ${formatAED(mediaDia(metaMes))} por dia (${diasPassados} dias)` : ehAtual ? 'Dia 1: ainda sem dia fechado' : 'Mês ainda não começou'}
           compactHint
           icon={<IconExchange />}
         />
@@ -115,13 +113,17 @@ export default async function DespesasPage(props: { searchParams: Promise<{ mes?
         <div className="mb-6">
           <DespesasProjecao
             rotuloMes={rotuloMes(mes)}
-            diasRestantes={diasRestantes}
+            diasRestantes={ritmo.diasRestantes}
             fixos={fixosMes}
             outros={outrosMes}
-            canais={[
-              { id: 'apple', nome: 'Apple Ads', cor: '#9F86E0', lancado: appleMes, porDia: applePorDia, origemMedia: apple30 > 0 ? 'Média: notas da Apple dos últimos 30 dias' : 'Média do mês até hoje' },
-              { id: 'meta', nome: 'Meta Ads', cor: '#3D8BFF', lancado: metaMes, porDia: metaPorDia, origemMedia: metaDias.length ? `Média dos últimos ${metaDias.length} dias` : 'Média do mês até hoje' },
-            ]}
+            canais={ritmo.canais.map((c) => ({
+              id: c.id,
+              nome: c.nome,
+              cor: corCanal[c.id],
+              lancado: c.lancado,
+              porDia: c.porDia,
+              origemMedia: c.base,
+            }))}
           />
         </div>
       )}

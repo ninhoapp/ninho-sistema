@@ -17,8 +17,9 @@ export interface MesResultado {
   chave: string; // yyyy-mm
   rotulo: string; // "out"
   faturado: number; // bruto, AED
-  projecaoExtra?: number; // bruto ainda por entrar no mês, AED
+  projecaoExtra?: number; // ainda por chegar no mês, AED
   gasto: number; // AED
+  gastoExtra?: number; // previsão de gasto até o fim do mês, AED
   lucro: number; // AED
   atual?: boolean;
 }
@@ -61,7 +62,7 @@ export function MesAMesChart({
   const esq = 48;
   const topo = 26;
   const base = 272;
-  const maxPos = Math.max(1, ...meses.map((m) => Math.max(m.faturado + (m.projecaoExtra ?? 0), m.gasto, m.lucro)));
+  const maxPos = Math.max(1, ...meses.map((m) => Math.max(m.faturado + (m.projecaoExtra ?? 0), m.gasto + (m.gastoExtra ?? 0), m.lucro)));
   const maxNeg = Math.max(0, ...meses.map((m) => -m.lucro));
   const escala = (base - topo) / (maxPos + maxNeg);
   const zero = topo + maxPos * escala;
@@ -82,6 +83,10 @@ export function MesAMesChart({
           <rect width="6" height="6" fill="#EDE4FB" />
           <rect width="3" height="6" fill="#C9B8EE" />
         </pattern>
+        <pattern id="fin-hach-gasto" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <rect width="6" height="6" fill="#FDECEC" />
+          <rect width="3" height="6" fill="#F3A6A6" />
+        </pattern>
       </defs>
       {linhas.map((v) => (
         <g key={v}>
@@ -95,6 +100,7 @@ export function MesAMesChart({
         const hf = m.faturado * escala;
         const hp = (m.projecaoExtra ?? 0) * escala;
         const hg = m.gasto * escala;
+        const hge = (m.gastoExtra ?? 0) * escala;
         const sel = selecionado === m.chave;
         return (
           <g
@@ -103,7 +109,7 @@ export function MesAMesChart({
             style={onSelect ? { cursor: 'pointer' } : undefined}
             onClick={onSelect ? () => onSelect(m.chave) : undefined}
           >
-            <title>{`${m.rotulo}: faturado ${valorCurto(m.faturado)}${m.projecaoExtra ? ` (+${valorCurto(m.projecaoExtra)} a entrar)` : ''} · gasto ${valorCurto(m.gasto)} · lucro ${valorCurto(m.lucro)}${onSelect ? (sel ? ' · clique de novo para tirar o filtro' : ' · clique para ver só este mês') : ''}`}</title>
+            <title>{`${m.rotulo}: chegou ${valorCurto(m.faturado)}${m.projecaoExtra ? ` (+${valorCurto(m.projecaoExtra)} a chegar)` : ''} · gasto ${valorCurto(m.gasto)}${m.gastoExtra ? ` (+${valorCurto(m.gastoExtra)} previsto)` : ''} · lucro ${valorCurto(m.lucro)}${onSelect ? (sel ? ' · clique de novo para tirar o filtro' : ' · clique para ver só este mês') : ''}`}</title>
             <rect
               x={x - larg / 2 + 3}
               y={topo - 20}
@@ -119,8 +125,9 @@ export function MesAMesChart({
               {curto(m.faturado + (m.projecaoExtra ?? 0))}
             </text>
             <rect x={x + 2} y={zero - hg} width={barra} height={Math.max(hg, 1)} rx="4" fill={GASTO} />
-            <text x={x + barra / 2 + 2} y={zero - hg - 5} textAnchor="middle" fontSize="10" fontWeight="600" fill="#C24848">
-              {curto(m.gasto)}
+            {hge > 0 && <rect x={x + 2} y={zero - hg - hge} width={barra} height={hge} rx="4" fill="url(#fin-hach-gasto)" />}
+            <text x={x + barra / 2 + 2} y={zero - hg - hge - 5} textAnchor="middle" fontSize="10" fontWeight="600" fill="#C24848">
+              {curto(m.gasto + (m.gastoExtra ?? 0))}
             </text>
             <text x={x} y={H + 12} textAnchor="middle" fontSize="12" fontWeight={sel ? '800' : '600'} fill={sel ? '#6E54C4' : CINZA}>
               {m.rotulo}
