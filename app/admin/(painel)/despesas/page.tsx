@@ -29,7 +29,8 @@ function fatiasDe(lista: Cost[]): FatiaGasto[] {
   ];
   const porNome = new Map<string, number>();
   for (const c of lista.filter((c) => !ehAnuncio(c))) {
-    const nome = c.label.trim().split(/\s+[-–(]/)[0];
+    // "Supabase, fatura X de 10/11" e "Supabase" viram a mesma fatia.
+    const nome = c.label.trim().split(/,|\(|\s[-–]\s/)[0].trim();
     porNome.set(nome, (porNome.get(nome) ?? 0) + Number(c.amount));
   }
   const app = [...porNome.entries()].sort((a, b) => b[1] - a[1]);
