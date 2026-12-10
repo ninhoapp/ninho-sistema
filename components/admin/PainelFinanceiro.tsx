@@ -37,25 +37,43 @@ function passo(max: number): number {
   return 10 * base;
 }
 
-export function MesAMesChart({ meses }: { meses: MesResultado[] }) {
+/** Número curto sem a moeda, para rótulo em cima da barra: "1,3 mil" / "332". */
+function curto(v: number): string {
+  return valorCurto(v).replace(' AED', '');
+}
+
+/**
+ * Gráfico mês a mês. Com `onSelect`, cada mês vira clicável: o escolhido fica
+ * em destaque e os outros apagados (igual ao gráfico de Usuários ativos).
+ */
+export function MesAMesChart({
+  meses,
+  selecionado = null,
+  onSelect,
+}: {
+  meses: MesResultado[];
+  selecionado?: string | null;
+  onSelect?: (chave: string) => void;
+}) {
   if (meses.length === 0) return <p className="text-sm text-ninho-cinza">Sem dados ainda.</p>;
   const W = 640;
   const H = 300;
-  const esq = 52;
-  const topo = 14;
-  const base = 278;
+  const esq = 48;
+  const topo = 26;
+  const base = 272;
   const maxPos = Math.max(1, ...meses.map((m) => Math.max(m.faturado + (m.projecaoExtra ?? 0), m.gasto, m.lucro)));
   const maxNeg = Math.max(0, ...meses.map((m) => -m.lucro));
   const escala = (base - topo) / (maxPos + maxNeg);
   const zero = topo + maxPos * escala;
   const y = (v: number) => zero - v * escala;
   const larg = (W - esq - 10) / meses.length;
-  const barra = Math.min(34, larg / 3);
+  const barra = Math.min(40, larg / 3);
   const cx = (i: number) => esq + larg * i + larg / 2;
   const p = passo(Math.max(maxPos, maxNeg));
   const linhas: number[] = [];
   for (let v = p; v <= maxPos; v += p) linhas.push(v);
   for (let v = -p; v >= -maxNeg; v -= p) linhas.push(v);
+  const apagado = (m: MesResultado) => selecionado !== null && selecionado !== m.chave;
 
   return (
     <svg viewBox={`0 0 ${W} ${H + 18}`} width="100%" role="img" aria-label="Faturado, gasto e lucro por mês">
@@ -67,31 +85,46 @@ export function MesAMesChart({ meses }: { meses: MesResultado[] }) {
       </defs>
       {linhas.map((v) => (
         <g key={v}>
-          <line x1={esq} x2={W - 6} y1={y(v)} y2={y(v)} stroke={BORDA} />
-          <text x={esq - 6} y={y(v) + 3} textAnchor="end" fontSize="10" fill={CINZA}>{valorCurto(v).replace(' AED', '')}</text>
+          <line x1={esq} x2={W - 6} y1={y(v)} y2={y(v)} stroke={BORDA} strokeDasharray="3 4" />
+          <text x={esq - 6} y={y(v) + 3} textAnchor="end" fontSize="10" fill={CINZA}>{curto(v)}</text>
         </g>
       ))}
-      <line x1={esq} x2={W - 6} y1={zero} y2={zero} stroke={GRAFITE} />
+      <line x1={esq} x2={W - 6} y1={zero} y2={zero} stroke={GRAFITE} strokeOpacity="0.5" />
       {meses.map((m, i) => {
         const x = cx(i);
         const hf = m.faturado * escala;
         const hp = (m.projecaoExtra ?? 0) * escala;
         const hg = m.gasto * escala;
+        const sel = selecionado === m.chave;
         return (
-          <g key={m.chave}>
-            {m.atual && <rect x={x - larg / 2 + 4} y={topo - 6} width={larg - 8} height={base - topo + 12} rx="10" fill="#FAF7FE" />}
-            <rect x={x - barra - 2} y={zero - hf} width={barra} height={Math.max(hf, 1)} rx="3" fill={ROXO}>
-              <title>{`Faturado ${valorCurto(m.faturado)}`}</title>
-            </rect>
-            {hp > 0 && (
-              <rect x={x - barra - 2} y={zero - hf - hp} width={barra} height={hp} rx="3" fill="url(#fin-hach)">
-                <title>{`Ainda vai entrar ${valorCurto(m.projecaoExtra ?? 0)}`}</title>
-              </rect>
-            )}
-            <rect x={x + 2} y={zero - hg} width={barra} height={Math.max(hg, 1)} rx="3" fill={GASTO}>
-              <title>{`Gasto ${valorCurto(m.gasto)}`}</title>
-            </rect>
-            <text x={x} y={H + 12} textAnchor="middle" fontSize="12" fontWeight="600" fill={CINZA}>{m.rotulo}</text>
+          <g
+            key={m.chave}
+            opacity={apagado(m) ? 0.28 : 1}
+            style={onSelect ? { cursor: 'pointer' } : undefined}
+            onClick={onSelect ? () => onSelect(m.chave) : undefined}
+          >
+            <title>{`${m.rotulo}: faturado ${valorCurto(m.faturado)}${m.projecaoExtra ? ` (+${valorCurto(m.projecaoExtra)} a entrar)` : ''} · gasto ${valorCurto(m.gasto)} · lucro ${valorCurto(m.lucro)}${onSelect ? (sel ? ' · clique de novo para tirar o filtro' : ' · clique para ver só este mês') : ''}`}</title>
+            <rect
+              x={x - larg / 2 + 3}
+              y={topo - 20}
+              width={larg - 6}
+              height={base - topo + 40}
+              rx="12"
+              fill={sel ? '#F1EBFC' : m.atual ? '#FAF7FE' : 'transparent'}
+              stroke={sel ? ROXO : 'none'}
+            />
+            <rect x={x - barra - 2} y={zero - hf} width={barra} height={Math.max(hf, 1)} rx="4" fill={ROXO} />
+            {hp > 0 && <rect x={x - barra - 2} y={zero - hf - hp} width={barra} height={hp} rx="4" fill="url(#fin-hach)" />}
+            <text x={x - barra / 2 - 2} y={zero - hf - hp - 5} textAnchor="middle" fontSize="10" fontWeight="600" fill="#6E54C4">
+              {curto(m.faturado + (m.projecaoExtra ?? 0))}
+            </text>
+            <rect x={x + 2} y={zero - hg} width={barra} height={Math.max(hg, 1)} rx="4" fill={GASTO} />
+            <text x={x + barra / 2 + 2} y={zero - hg - 5} textAnchor="middle" fontSize="10" fontWeight="600" fill="#C24848">
+              {curto(m.gasto)}
+            </text>
+            <text x={x} y={H + 12} textAnchor="middle" fontSize="12" fontWeight={sel ? '800' : '600'} fill={sel ? '#6E54C4' : CINZA}>
+              {m.rotulo}
+            </text>
           </g>
         );
       })}
@@ -100,15 +133,25 @@ export function MesAMesChart({ meses }: { meses: MesResultado[] }) {
         fill="none"
         stroke={GRAFITE}
         strokeWidth="2"
+        strokeOpacity={selecionado ? 0.3 : 0.85}
+        pointerEvents="none"
       />
       {meses.map((m, i) => (
-        <g key={`l${m.chave}`}>
-          <circle cx={cx(i)} cy={y(m.lucro)} r="4" fill={m.lucro < 0 ? VERMELHO : VERDE} />
+        <g key={`l${m.chave}`} opacity={apagado(m) ? 0.28 : 1} pointerEvents="none">
+          <circle cx={cx(i)} cy={y(m.lucro)} r="5" fill="white" stroke={m.lucro < 0 ? VERMELHO : VERDE} strokeWidth="2.5" />
+          <rect
+            x={cx(i) - 34}
+            y={m.lucro < 0 ? y(m.lucro) + 8 : y(m.lucro) - 24}
+            width="68"
+            height="16"
+            rx="8"
+            fill={m.lucro < 0 ? '#FDECEC' : '#E8F6EE'}
+          />
           <text
             x={cx(i)}
-            y={m.lucro < 0 ? y(m.lucro) + 16 : y(m.lucro) - 8}
+            y={m.lucro < 0 ? y(m.lucro) + 20 : y(m.lucro) - 12}
             textAnchor="middle"
-            fontSize="11"
+            fontSize="10.5"
             fontWeight="700"
             fill={m.lucro < 0 ? VERMELHO : VERDE}
           >
