@@ -204,7 +204,7 @@ export function FinanceiroMesAMes({
               ))}
             {visiveis.length > 0 && (
               <tr className="font-bold">
-                <td className="px-2 py-2.5">{filtrando ? `Total dos ${visiveis.length} meses` : 'Total'}</td>
+                <td className="px-2 py-2.5">{filtrando && visiveis.length > 1 ? `Total dos ${visiveis.length} meses` : 'Total'}</td>
                 <td className="px-2 py-2.5 text-right">{formatAED(soma.faturado)}</td>
                 <td className="px-2 py-2.5 text-right">{formatAED(soma.chegou)}</td>
                 <td className="px-2 py-2.5 text-right">{formatAED(soma.gasto)}</td>
