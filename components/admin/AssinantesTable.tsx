@@ -15,6 +15,7 @@ import {
   receitaNoMes,
 } from '@/lib/metrics';
 import { BRL_POR_AED, formatAED } from '@/lib/cambio';
+import { mesNoPainel, rotuloMes } from '@/lib/dashboard-charts';
 
 // Financeiro em AED (dono, 09/12/2026): preço da loja (R$) convertido.
 const formatBRL = (brl: number) => formatAED(brl / BRL_POR_AED);
@@ -73,8 +74,14 @@ export function AssinantesTable({
   mes,
   grupos,
   lojas,
+  mesAssinou = null,
+  onLimparMesAssinou,
 }: {
   rows: AppUser[];
+  /** Mês escolhido no gráfico "Assinantes novos por mês" (yyyy-mm): só quem
+   *  assinou nele (dono, 10/12/2026). */
+  mesAssinou?: string | null;
+  onLimparMesAssinou?: () => void;
   mes: string;
   /** Loja de cada conta (pelo aparelho). Quem não está aqui conta como Apple. */
   lojas: Record<string, Loja>;
@@ -145,7 +152,8 @@ export function AssinantesTable({
   }, [rows, mes, grupos]);
 
   const filtradas = useMemo(() => {
-    const r = applyColumnFilters([...rows], colFilters, colValue);
+    const base = mesAssinou ? rows.filter((u) => u.assinouEm && mesNoPainel(u.assinouEm) === mesAssinou) : rows;
+    const r = applyColumnFilters([...base], colFilters, colValue);
 
     const ordem: SortState<Col> = sort ?? { key: 'assinou', dir: 'desc' };
     r.sort((a, b) => {
@@ -159,7 +167,7 @@ export function AssinantesTable({
     });
     return r;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, colFilters, sort, mes, grupos]);
+  }, [rows, colFilters, sort, mes, grupos, mesAssinou]);
 
   const totalLiquido = filtradas.reduce((s, u) => s + entrouLiquido(u), 0);
   const totalBruto = filtradas.reduce((s, u) => s + receitaNoMes(u, mes), 0);
@@ -183,9 +191,10 @@ export function AssinantesTable({
   }));
 
   const emails = filtradas.map((u) => u.email).filter((e): e is string => Boolean(e));
-  const temFiltro = Object.values(colFilters).some((v) => v !== null) || sort !== null;
+  const temFiltro = Object.values(colFilters).some((v) => v !== null) || sort !== null || mesAssinou !== null;
 
   function limpar() {
+    onLimparMesAssinou?.();
     setSort(null);
     setColFilters(
       Object.fromEntries(COLUNAS.map((c) => [c, null])) as Record<Col, Set<string> | null>
@@ -201,6 +210,11 @@ export function AssinantesTable({
             {filtradas.length}
             {filtradas.length !== rows.length && ` de ${rows.length}`}
           </span>
+          {mesAssinou && (
+            <span className="ml-2 rounded-pill bg-ninho-roxo px-2.5 py-0.5 text-xs font-semibold text-white">
+              Assinaram em {rotuloMes(mesAssinou)}
+            </span>
+          )}
         </h2>
         <div className="flex flex-wrap gap-2">
           {temFiltro && (

@@ -19,7 +19,7 @@ import {
   taxaConversaoNascidos,
   taxaConversaoHint,
 } from '@/lib/metrics';
-import { AssinantesTable } from '@/components/admin/AssinantesTable';
+import { AssinantesComGraficos } from '@/components/admin/AssinantesComGraficos';
 import { TEXTO_LIQUIDO, liquido, lojaDoSistema, type Loja } from '@/lib/precos';
 import { aedParaBrl, BRL_POR_AED, formatAED, TEXTO_CAMBIO } from '@/lib/cambio';
 import { PageHeader } from '@/components/admin/PageHeader';
@@ -27,12 +27,11 @@ import { StatCard } from '@/components/admin/StatCard';
 import { Notice } from '@/components/admin/Notice';
 import { BarChart } from '@/components/admin/BarChart';
 import { MonthFilter } from '@/components/admin/MonthFilter';
-import { VerticalBarChart } from '@/components/admin/VerticalBarChart';
 import { bucketByMonth, mesesEntre, mesNoPainel, rotuloMes, ultimosMeses } from '@/lib/dashboard-charts';
 import { ritmoDeGasto } from '@/lib/projecao-gasto';
 import { canalDoCusto } from '@/lib/metrics';
 import { cobrancasPrevistas, diaNoPainel, somaPrevista } from '@/lib/projecao-receita';
-import { BarraProjecao, EntradasPorDia, valorCurto, type FatiaGasto, type MesResultado } from '@/components/admin/PainelFinanceiro';
+import { BarraProjecao, EntradasPorDia, type FatiaGasto, type MesResultado } from '@/components/admin/PainelFinanceiro';
 import { FinanceiroMesAMes } from '@/components/admin/FinanceiroMesAMes';
 import { repasseConfirmado } from '@/lib/parceiros';
 import { ORIGENS, ORIGEM_COR, ORIGEM_LABEL } from '@/lib/origem';
@@ -311,6 +310,111 @@ export default async function FaturamentoPage(props: { searchParams: Promise<{ m
           .join(' · ')} (${ritmo.diasPassados > 0 ? `o que já foi lançado ÷ ${ritmo.diasPassados} ${ritmo.diasPassados === 1 ? 'dia que passou' : 'dias que passaram'}` : 'média do mês anterior'}); no último dia do mês não falta nada. Previsão de lucro = previsão de faturado − previsão de gasto. Mês fechado: a previsão é o próprio número. ${rotuloMes(mesProx)}: fixos lançados + anúncios no ritmo de hoje.`}
       />
 
+      <h2 className="mb-3 text-base font-bold text-ninho-grafite">Assinantes</h2>
+      <div className="mb-2 grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
+        <StatCard
+          label="Assinantes"
+          value={m.pagantes}
+          hint={emTesteLoja > 0 ? `Só quem pagou. Fora: ${emTesteLoja} nos dias grátis da loja` : 'Só quem pagou'}
+          compactHint
+        />
+        <StatCard label="Mensais" value={mensais} />
+        <StatCard label="Anuais" value={anuais} />
+        <StatCard
+          label="MRR líquido"
+          value={emAed(mrrLiquido)}
+          hint="Recorrência, anual diluído por 12"
+          compactHint
+        />
+        <StatCard label="Repasses do mês" value={emAed(pnl.repasses)} />
+        <StatCard
+          label="Taxa de conversão"
+          value={`${conversao.taxa.toFixed(1)}%`}
+          hint={taxaConversaoHint(conversao)}
+          compactHint
+          accent
+        />
+      </div>
+      <AssinantesComGraficos
+        assinantesPorMes={assinantesPorMes}
+        chegouPorMes={chegouPorMes}
+        tabela={{
+          rows: pagantes,
+          mes,
+          lojas: Object.fromEntries(pagantes.map((u) => [u.id, lojaDe(u)])),
+          grupos: Object.fromEntries(
+            pagantes.flatMap((u) => {
+              const g = grupoTeste.get(u.id);
+              return g ? [[u.id, g]] : [];
+            }),
+          ),
+        }}
+      />
+
+      <h2 className="mb-3 text-base font-bold text-ninho-grafite">De onde vêm os assinantes</h2>
+      <div className="mb-2 grid gap-4 lg:grid-cols-2">
+        <div>
+          <p className="mb-2 text-xs font-semibold text-ninho-cinza">
+            Assinaram em {mes} · {assinaramNoMes.length}
+          </p>
+          <BarChart data={porOrigem(assinaramNoMes)} />
+        </div>
+        <div>
+          <p className="mb-2 text-xs font-semibold text-ninho-cinza">
+            Todos os assinantes ativos · {pagantes.length}
+          </p>
+          <BarChart data={porOrigem(pagantes)} />
+        </div>
+      </div>
+      <p className="mb-8 text-xs text-ninho-cinza">
+        <strong>Apple Ads</strong> é confirmado pela própria Apple, assinante por assinante.{' '}
+        <strong>Instagram/Facebook</strong> e as demais são o que a pessoa respondeu no cadastro —
+        inclui anúncio e post orgânico. O resultado por campanha da Meta fica no Gerenciador de
+        Anúncios (coluna Assinaturas).
+        {semOrigem > 0 && (
+          <>
+            {' '}
+            <strong>Sem informação</strong> ({semOrigem}): quem assinou antes da medição existir ou
+            ainda não abriu a versão nova do app.
+          </>
+        )}
+      </p>
+
+      <p className="mb-8 text-xs text-ninho-cinza">
+        <strong>Receita bruta</strong> é caixa: só entra no mês em que a loja cobrou.{' '}
+        <strong>MRR</strong> é recorrência: dilui o anual por 12 para mostrar o que se espera num mês
+        típico. Os dois são certos e respondem perguntas diferentes — por isso ficam lado a lado.
+      </p>
+
+      <h2 className="mb-2 text-sm font-bold text-ninho-grafite">
+        {rotuloMes(mesAtual)}: o que já entrou e o que ainda vai entrar
+      </h2>
+      <div className="mb-8 grid gap-4 lg:grid-cols-[1.6fr_1fr]">
+        <section className="rounded-2xl border border-ninho-borda bg-white p-5">
+          <h3 className="text-sm font-bold text-ninho-grafite">Faturado do mês, se ninguém cancelar</h3>
+          <BarraProjecao partes={[
+            { valor: atualRes.bruto, cor: '#9F86E0' },
+            { valor: prevAtual.cartao.bruto, cor: '#C9B8EE' },
+            { valor: prevAtual.renovacao.bruto, cor: '#E5DBF8' },
+          ]} />
+          <ul className="divide-y divide-ninho-borda text-sm">
+            <li className="flex justify-between gap-3 py-2"><span>✅ Já cobrado (até {hojeDia.slice(8, 10)}/{hojeDia.slice(5, 7)})</span><span>{emAed(atualRes.bruto)}</span></li>
+            <li className="flex justify-between gap-3 py-2"><span>💳 Teste com cartão na loja que cobra até o fim do mês ({prevAtual.cartao.cobrancas})</span><span>{emAed(prevAtual.cartao.bruto)}</span></li>
+            <li className="flex justify-between gap-3 py-2"><span>🔁 Renovações até o fim do mês ({prevAtual.renovacao.cobrancas})</span><span>{emAed(prevAtual.renovacao.bruto)}</span></li>
+            <li className="flex justify-between gap-3 py-2 font-bold"><span>Projeção do mês</span><span>{emAed(projBruto)}</span></li>
+          </ul>
+          <p className="mt-2 text-xs text-ninho-cinza">
+            Chega ao Ninho {emAed(projLiq)} (sem imposto e taxa da loja). Quem cancela o teste, tira o cartão
+            ou cancela a assinatura sai da conta na hora; quem é cobrado passa de &quot;vai entrar&quot; para &quot;já cobrado&quot;.
+          </p>
+        </section>
+        <section className="rounded-2xl border border-ninho-borda bg-white p-5">
+          <h3 className="text-sm font-bold text-ninho-grafite">Próximos dias</h3>
+          <p className="mb-2 text-xs text-ninho-cinza">Quanto deve entrar por dia, até o fim do mês</p>
+          <EntradasPorDia dias={diasRestantes} />
+        </section>
+      </div>
+
       <h2 className="mb-3 text-base font-bold text-ninho-grafite">Custo de aquisição (AED por assinante novo)</h2>
       <div className="mb-2 grid gap-4 lg:grid-cols-2">
         {([
@@ -351,117 +455,6 @@ export default async function FaturamentoPage(props: { searchParams: Promise<{ m
         muda o número do mês.
       </p>
 
-      <h2 className="mb-3 text-base font-bold text-ninho-grafite">Assinantes</h2>
-      <div className="mb-2 grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
-        <StatCard
-          label="Assinantes"
-          value={m.pagantes}
-          hint={emTesteLoja > 0 ? `Só quem pagou. Fora: ${emTesteLoja} nos dias grátis da loja` : 'Só quem pagou'}
-          compactHint
-        />
-        <StatCard label="Mensais" value={mensais} />
-        <StatCard label="Anuais" value={anuais} />
-        <StatCard
-          label="MRR líquido"
-          value={emAed(mrrLiquido)}
-          hint="Recorrência, anual diluído por 12"
-          compactHint
-        />
-        <StatCard label="Repasses do mês" value={emAed(pnl.repasses)} />
-        <StatCard
-          label="Taxa de conversão"
-          value={`${conversao.taxa.toFixed(1)}%`}
-          hint={taxaConversaoHint(conversao)}
-          compactHint
-          accent
-        />
-      </div>
-      <div className="mb-2 mt-4 grid gap-6 lg:grid-cols-2">
-        <section className="rounded-2xl border border-ninho-borda bg-white p-6">
-          <h2 className="mb-4 text-base font-bold text-ninho-grafite">Assinantes novos por mês (últimos 7 meses)</h2>
-          <VerticalBarChart data={assinantesPorMes} height={140} />
-        </section>
-        <section className="rounded-2xl border border-ninho-borda bg-white p-6">
-          <h2 className="mb-4 text-base font-bold text-ninho-grafite">Faturado por mês · o que chegou (últimos 7 meses)</h2>
-          <VerticalBarChart data={chegouPorMes} height={140} formatValue={valorCurto} />
-        </section>
-      </div>
-
-      <p className="mb-8 text-xs text-ninho-cinza">
-        <strong>Receita bruta</strong> é caixa: só entra no mês em que a loja cobrou.{' '}
-        <strong>MRR</strong> é recorrência: dilui o anual por 12 para mostrar o que se espera num mês
-        típico. Os dois são certos e respondem perguntas diferentes — por isso ficam lado a lado.
-      </p>
-
-      <h2 className="mb-3 text-base font-bold text-ninho-grafite">De onde vêm os assinantes</h2>
-      <div className="mb-2 grid gap-4 lg:grid-cols-2">
-        <div>
-          <p className="mb-2 text-xs font-semibold text-ninho-cinza">
-            Assinaram em {mes} · {assinaramNoMes.length}
-          </p>
-          <BarChart data={porOrigem(assinaramNoMes)} />
-        </div>
-        <div>
-          <p className="mb-2 text-xs font-semibold text-ninho-cinza">
-            Todos os assinantes ativos · {pagantes.length}
-          </p>
-          <BarChart data={porOrigem(pagantes)} />
-        </div>
-      </div>
-      <p className="mb-8 text-xs text-ninho-cinza">
-        <strong>Apple Ads</strong> é confirmado pela própria Apple, assinante por assinante.{' '}
-        <strong>Instagram/Facebook</strong> e as demais são o que a pessoa respondeu no cadastro —
-        inclui anúncio e post orgânico. O resultado por campanha da Meta fica no Gerenciador de
-        Anúncios (coluna Assinaturas).
-        {semOrigem > 0 && (
-          <>
-            {' '}
-            <strong>Sem informação</strong> ({semOrigem}): quem assinou antes da medição existir ou
-            ainda não abriu a versão nova do app.
-          </>
-        )}
-      </p>
-
-      <h2 className="mb-2 text-sm font-bold text-ninho-grafite">
-        {rotuloMes(mesAtual)}: o que já entrou e o que ainda vai entrar
-      </h2>
-      <div className="mb-8 grid gap-4 lg:grid-cols-[1.6fr_1fr]">
-        <section className="rounded-2xl border border-ninho-borda bg-white p-5">
-          <h3 className="text-sm font-bold text-ninho-grafite">Faturado do mês, se ninguém cancelar</h3>
-          <BarraProjecao partes={[
-            { valor: atualRes.bruto, cor: '#9F86E0' },
-            { valor: prevAtual.cartao.bruto, cor: '#C9B8EE' },
-            { valor: prevAtual.renovacao.bruto, cor: '#E5DBF8' },
-          ]} />
-          <ul className="divide-y divide-ninho-borda text-sm">
-            <li className="flex justify-between gap-3 py-2"><span>✅ Já cobrado (até {hojeDia.slice(8, 10)}/{hojeDia.slice(5, 7)})</span><span>{emAed(atualRes.bruto)}</span></li>
-            <li className="flex justify-between gap-3 py-2"><span>💳 Teste com cartão na loja que cobra até o fim do mês ({prevAtual.cartao.cobrancas})</span><span>{emAed(prevAtual.cartao.bruto)}</span></li>
-            <li className="flex justify-between gap-3 py-2"><span>🔁 Renovações até o fim do mês ({prevAtual.renovacao.cobrancas})</span><span>{emAed(prevAtual.renovacao.bruto)}</span></li>
-            <li className="flex justify-between gap-3 py-2 font-bold"><span>Projeção do mês</span><span>{emAed(projBruto)}</span></li>
-          </ul>
-          <p className="mt-2 text-xs text-ninho-cinza">
-            Chega ao Ninho {emAed(projLiq)} (sem imposto e taxa da loja). Quem cancela o teste, tira o cartão
-            ou cancela a assinatura sai da conta na hora; quem é cobrado passa de &quot;vai entrar&quot; para &quot;já cobrado&quot;.
-          </p>
-        </section>
-        <section className="rounded-2xl border border-ninho-borda bg-white p-5">
-          <h3 className="text-sm font-bold text-ninho-grafite">Próximos dias</h3>
-          <p className="mb-2 text-xs text-ninho-cinza">Quanto deve entrar por dia, até o fim do mês</p>
-          <EntradasPorDia dias={diasRestantes} />
-        </section>
-      </div>
-
-      <AssinantesTable
-        rows={pagantes}
-        mes={mes}
-        lojas={Object.fromEntries(pagantes.map((u) => [u.id, lojaDe(u)]))}
-        grupos={Object.fromEntries(
-          pagantes.flatMap((u) => {
-            const g = grupoTeste.get(u.id);
-            return g ? [[u.id, g]] : [];
-          }),
-        )}
-      />
     </>
   );
 }
