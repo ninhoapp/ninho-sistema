@@ -192,7 +192,7 @@ export default function ParceirosPage() {
             {[
               ['1', 'Você divulga', 'Seu link nos Stories e na bio. Nos Reels, fale o código.'],
               ['2', 'A pessoa baixa o Ninho', 'O link abre a App Store ou o Google Play. O download conta para você.'],
-              ['3', 'Cria a conta, com 7 dias grátis', 'Instalou sem o link? Digita o seu código no cadastro e vale igual.'],
+              ['3', 'Cria a conta, com até 7 dias grátis', 'Instalou sem o link? Digita o seu código no cadastro e vale igual.'],
               ['4', 'Assinou, você ganha', 'Quando a loja cobra de verdade, a comissão aparece no seu painel.'],
             ].map(([n, t, d]) => (
               <div key={n} className="nc-passo"><i style={n === '4' ? { background: '#4CAF74' } : undefined}>{n}</i><div><b>{t}</b><p>{d}</p></div></div>
@@ -250,7 +250,7 @@ export default function ParceirosPage() {
             <div className="nc-card ok">
               <h3><span style={{ background: '#4CAF74' }}>✓</span>Pode</h3>
               <ul>
-                {['Mostrar o app de verdade, no seu dia a dia', 'Falar dos 7 dias grátis', 'Contar que a família toda registra junto', 'Dizer como o app ajudou a organizar a sua rotina'].map((t) => (
+                {['Mostrar o app de verdade, no seu dia a dia', 'Falar dos até 7 dias grátis', 'Contar que a família toda registra junto', 'Dizer como o app ajudou a organizar a sua rotina'].map((t) => (
                   <li key={t}><span className="m">✓</span>{t}</li>
                 ))}
               </ul>

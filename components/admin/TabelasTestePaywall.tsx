@@ -53,6 +53,17 @@ const COLUNAS_CARTAO: Coluna<CartaoLinha>[] = [
         : undefined),
     className: (c) => (situacao(c) === 'cancelou' ? 'text-ninho-cinza line-through' : ''),
   },
+  // Tempo do X da tela de planos (dono, 10/12/2026): qual tempo estava valendo
+  // para esta pessoa quando ela pôs o cartão. Quem veio antes do sorteio do
+  // servidor (00215) não tem número guardado.
+  {
+    key: 'x', label: 'Tempo do X', largura: 110, numerica: true,
+    valor: (c) => (c.xSegundos == null ? '—' : `${c.xSegundos} s`),
+    ordem: (c) => c.xSegundos,
+    title: (c) => (c.xSegundos == null
+      ? 'Antes do sorteio por servidor: valia o tempo fixo do app (7 s)'
+      : `O X apareceu depois de ${c.xSegundos} segundos`),
+  },
   {
     key: 'falta', label: 'Falta', largura: 90, numerica: true,
     valor: faltaTexto, ordem: falta,

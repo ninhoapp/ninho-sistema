@@ -475,7 +475,9 @@ async function montarAnaliseRaw(): Promise<Analise | null> {
   }
   const trialAcc = new Map<string, { pessoas: Map<string, number>; sEnv: number; sLidos: number; emails: number }>();
   for (const r of trialLog) {
-    const base = r.kind.replace(/_(sininho|email)$/, '');
+    // Desde 10/12/2026 a chave leva a data do fim do teste
+    // (trial_d1_2026-12-15), porque o teste cresce com a meta premiada.
+    const base = r.kind.replace(/_(sininho|email)$/, '').replace(/_\d{4}-\d{2}-\d{2}$/, '');
     if (!TRIAL_LABEL[base]) continue;
     let t = trialAcc.get(base);
     if (!t) trialAcc.set(base, (t = { pessoas: new Map(), sEnv: 0, sLidos: 0, emails: 0 }));

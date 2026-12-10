@@ -22,7 +22,7 @@ import { fonteDaLanding } from '@/lib/landing-clique';
 
 const TITULO = 'Ninho: app de rotina do bebê — mamada, sono e fralda';
 const DESCRICAO =
-  'Registre mamada, sono e fralda num toque, veja quando costuma vir a próxima soneca e mamada e divida o dia com quem cuida junto. 7 dias grátis no iPhone e Android.';
+  'Registre mamada, sono e fralda num toque, veja quando costuma vir a próxima soneca e mamada e divida o dia com quem cuida junto. Até 7 dias grátis no iPhone e Android.';
 
 export const metadata: Metadata = {
   title: TITULO,

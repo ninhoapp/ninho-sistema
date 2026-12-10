@@ -97,6 +97,10 @@ export interface Cartao {
   /** D (00202+) só aparece aqui, na lista de cartões; o resto da tela é A, B e C. */
   grupo: Grupo | 'D' | null;
   sorteado: boolean;
+  /** Segundos que o X da tela de planos ficou apagado para esta pessoa
+   *  (7, 10, 15…; sorteado pelo servidor, 00215 do Ninho-expo). null = app
+   *  antigo ou antes do sorteio: valia o tempo fixo do código. */
+  xSegundos: number | null;
 }
 
 export interface DiaGrupo {
@@ -409,6 +413,16 @@ export async function fetchCartoes(): Promise<Cartao[]> {
     if (r.error) throw new Error(`Teste de paywall (cartões): ${r.error.message}`);
   }
   const perfil = new Map((perfis.data ?? []).map((p) => [String(p.id), p]));
+  // Tempo do X por pessoa (00215 do Ninho-expo). Em consulta separada porque a
+  // coluna só existe depois da migration: sem ela, a tabela segue aparecendo.
+  const xPorPessoa = new Map<string, number>();
+  const xs = await sb.from('profiles').select('id,paywall_x_segundos').in('id', ids);
+  if (!xs.error) {
+    for (const r of xs.data ?? []) {
+      const v = (r as { paywall_x_segundos?: number | null }).paywall_x_segundos;
+      if (typeof v === 'number') xPorPessoa.set(String(r.id), v);
+    }
+  }
   const sub = new Map((subs.data ?? []).map((s) => [String(s.profile_id), s]));
   const ads = new Map((apple.data ?? []).map((a) => [String(a.profile_id), a]));
   const primeiraCompra = new Map<string, string>();
@@ -453,6 +467,7 @@ export async function fetchCartoes(): Promise<Cartao[]> {
         origem: resolverOrigem(a?.atribuido === true, p?.como_conheceu ?? null, a?.campaign_id ?? null),
         grupo: ehGrupo(l.grupo) || l.grupo === 'D' ? (l.grupo as Grupo | 'D') : null,
         sorteado: !!l.sorteado,
+        xSegundos: xPorPessoa.get(id) ?? null,
       };
     })
     .sort((x, y) => (x.cobranca_em ?? '').localeCompare(y.cobranca_em ?? ''));

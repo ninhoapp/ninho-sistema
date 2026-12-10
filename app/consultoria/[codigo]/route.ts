@@ -136,9 +136,9 @@ h1{font-size:25px;line-height:1.2;font-weight:800;letter-spacing:-.4px;color:#24
   <div class="acoes">
   ${botoes}
   <p class="rodape">${t(
-    `7 dias grátis. Código da ${escaparHtml(prim)}:`,
+    `Até 7 dias grátis. Código da ${escaparHtml(prim)}:`,
     `7 free days. ${escaparHtml(prim)}'s code:`,
-    `7 días gratis. Código de ${escaparHtml(prim)}:`,
+    `Hasta 7 días gratis. Código de ${escaparHtml(prim)}:`,
   )} <b>${escaparHtml(consultora.codigo)}</b></p>
   </div>
 </div>

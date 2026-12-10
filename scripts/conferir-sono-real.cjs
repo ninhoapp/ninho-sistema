@@ -123,12 +123,21 @@ const sonecasDe = (dia) => SONOS.filter(([a]) => a.startsWith(dia) && periodos.g
 
 const ESPERADO = [
   // dia, hora em que a noite começa, sonecas do dia
-  ["2026-11-21", "21:22", ["09:03", "12:07", "14:52", "19:17"]],
-  ["2026-11-28", "21:40", ["08:15", "12:20", "15:32", "19:34"]],
-  // 1 h acordado ainda é despertar deste bebê: a noite começa às 19h48.
+  //
+  // Regra do dono (06/12/2026): o que a pessoa marcou no registro vale
+  // sempre, aqui e no app; nada é deduzido por cima. Marcou errado, ela
+  // corrige no registro. Nestes 4 dias o sono do fim da tarde está gravado
+  // como "noite", então é ele que começa a noite.
+  ["2026-11-21", "19:17", ["09:03", "12:07", "14:52"]],
+  ["2026-11-28", "19:34", ["08:15", "12:20", "15:32"]],
   ["2026-12-02", "19:48", ["10:40", "13:32", "16:58"]],
-  // A reclamação: 4 sonecas, e a noite começa às 21h34.
-  ["2026-12-03", "21:34", ["10:17", "12:50", "17:00", "19:50"]],
+  // O dia da reclamação da consultora: o sono das 19h50 está gravado como
+  // "noite". No painel ele aparecia como 4ª soneca por uma regra que só ele
+  // tinha (a noite começava no 1º sono de 90 min ou mais) — essa saiu.
+  ["2026-12-03", "19:50", ["10:17", "12:50", "17:00"]],
+  // Sono do fim do dia SEM marca: aí sim a regra decide, e tem de decidir
+  // igual nos dois lados. O das 19h21 vira soneca.
+  ["2026-11-18", "20:55", ["09:57", "12:50", "15:42", "19:21"]],
 ];
 
 let erros = 0;
