@@ -68,6 +68,12 @@ export interface FunilD {
   /** Por tempo do X (segundos). Chave 0 = antes do sorteio do X (7 s fixo no código). */
   porX: { segundos: number; f: FatiaD }[];
   porDia: DiaD[];
+  /** Quem pôs o cartão no D e ainda está nos 7 dias grátis da loja: em que
+   *  dia (Dubai) os dias grátis acabam, para saber quando o número fecha. */
+  fimDoTesteDoCartao: { dia: string; pessoas: number }[];
+  /** Referência: o grupo B também pedia o cartão com 7 dias grátis da loja.
+   *  De quem pôs o cartão e já passou dos 7 dias, quantos pagaram. */
+  referenciaB: { decididos: number; assinaram: number };
 }
 
 interface Linha {
@@ -100,7 +106,36 @@ export async function fetchFunilD(): Promise<FunilD> {
   );
   if (part.error) throw new Error(`Funil do D: ${part.error.message}`);
   const linhas = part.data;
-  if (linhas.length === 0) return { inicio: null, total: vazia(), porX: [], porDia: [] };
+  if (linhas.length === 0) return { inicio: null, total: vazia(), porX: [], porDia: [], fimDoTesteDoCartao: [], referenciaB: { decididos: 0, assinaram: 0 } };
+
+  const noTeste = linhas.filter((l) => l.comecou_teste_loja && l.em_teste_loja).map((l) => String(l.profile_id));
+  const [fimTeste, refB] = await Promise.all([
+    noTeste.length
+      ? sb.from('assinatura_estado').select('profile_id,teste_loja_ate').in('profile_id', noTeste.slice(0, 300))
+      : Promise.resolve({ data: [] as { profile_id: string; teste_loja_ate: string | null }[], error: null }),
+    lerTudo<{ decidido: boolean | null; pagou: boolean | null }>('funil D (referência B)', (de, ate) =>
+      sb
+        .from('teste_paywall_participantes')
+        .select('profile_id,decidido,pagou')
+        .eq('grupo', 'B')
+        .eq('sorteado', true)
+        .eq('comecou_teste_loja', true)
+        .order('profile_id')
+        .range(de, ate),
+    ),
+  ]);
+  if (fimTeste.error) throw new Error(`Funil do D (fim do teste): ${fimTeste.error.message}`);
+  if (refB.error) throw new Error(`Funil do D (referência B): ${refB.error.message}`);
+  const porFim = new Map<string, number>();
+  for (const r of fimTeste.data ?? []) {
+    if (!r.teste_loja_ate) continue;
+    const dia = new Date(r.teste_loja_ate).toLocaleDateString('en-CA', { timeZone: 'Asia/Dubai' });
+    porFim.set(dia, (porFim.get(dia) ?? 0) + 1);
+  }
+  const referenciaB = {
+    decididos: refB.data.filter((r) => r.decidido).length,
+    assinaram: refB.data.filter((r) => r.decidido && r.pagou).length,
+  };
 
   const ids = linhas.map((l) => String(l.profile_id));
   const eventos = new Map<string, Set<string>>();
@@ -203,5 +238,7 @@ export async function fetchFunilD(): Promise<FunilD> {
     total,
     porX: [...porX.entries()].sort((a, b) => a[0] - b[0]).map(([segundos, f]) => ({ segundos, f })),
     porDia: [...porDia.values()].sort((a, b) => a.dia.localeCompare(b.dia)),
+    fimDoTesteDoCartao: [...porFim.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([dia, pessoas]) => ({ dia, pessoas })),
+    referenciaB,
   };
 }

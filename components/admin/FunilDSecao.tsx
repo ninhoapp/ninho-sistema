@@ -51,32 +51,29 @@ function Funil({ etapas, perdas }: { etapas: Etapa[]; perdas: (string | null)[] 
         const cor = i === etapas.length - 1 ? '#2F8A5B' : COR;
         return (
           <div key={e.rotulo}>
-            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] items-center gap-4" style={{ height: ALTURA }}>
-              <svg viewBox={`0 0 100 ${ALTURA}`} preserveAspectRatio="none" className="h-full w-full" aria-hidden>
+            {/* A linha cresce com o texto (antes a altura era fixa e o texto
+                invadia a etapa de baixo); o trapézio estica junto. */}
+            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] items-stretch gap-4" style={{ minHeight: ALTURA }}>
+              <svg viewBox={`0 0 100 ${ALTURA}`} preserveAspectRatio="none" className="block h-full min-h-full w-full" aria-hidden>
                 <polygon
                   points={`${50 - topo / 2},0 ${50 + topo / 2},0 ${50 + base / 2},${ALTURA - 4} ${50 - base / 2},${ALTURA - 4}`}
                   fill={cor}
                   opacity={1 - i * 0.12}
                 />
               </svg>
-              <div className="min-w-0">
-                <div className="text-sm font-semibold text-ninho-grafite">{e.rotulo}</div>
+              <div className="flex min-w-0 flex-col justify-center py-2">
+                <div className="text-sm font-semibold leading-tight text-ninho-grafite">{e.rotulo}</div>
                 <div className="flex flex-wrap items-baseline gap-x-2">
                   <span className="text-2xl font-black tabular-nums text-ninho-grafite">{e.valor}</span>
                   <span className="text-sm font-semibold" style={{ color: cor }}>
                     {e.taxa}
                   </span>
-                  <span className="text-xs text-ninho-cinza">{e.taxaDe}</span>
                 </div>
-                {e.extra && <div className="text-xs text-ninho-cinza">{e.extra}</div>}
+                <div className="text-xs leading-snug text-ninho-cinza">{e.taxaDe}</div>
+                {e.extra && <div className="mt-0.5 text-xs leading-snug text-ninho-cinza">{e.extra}</div>}
+                {perdas[i] && <p className="mt-1 text-xs leading-snug text-state-danger">↳ {perdas[i]}</p>}
               </div>
             </div>
-            {perdas[i] && (
-              <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-4">
-                <div />
-                <p className="-mt-1 mb-1 text-xs text-state-danger">↳ {perdas[i]}</p>
-              </div>
-            )}
           </div>
         );
       })}
@@ -92,6 +89,51 @@ function Indicador({ titulo, valor, detalhe, cor = 'text-ninho-grafite' }: {
       <div className="text-[11px] font-bold uppercase tracking-wide text-ninho-cinza">{titulo}</div>
       <div className={`mt-1 text-2xl font-extrabold tabular-nums ${cor}`}>{valor}</div>
       <div className="mt-0.5 text-xs text-ninho-cinza">{detalhe}</div>
+    </div>
+  );
+}
+
+/** Pedido do dono (12/12/2026): de todos que puseram o cartão no D, quantos
+ *  assinaram e qual o %, contando só quem já passou dos 7 dias grátis. Com a
+ *  referência do B (mesmo cartão com 7 dias grátis) enquanto o D é novo. */
+function CartaoParaAssinatura({ f, d }: { f: FatiaD; d: FunilD }) {
+  const ref = d.referenciaB;
+  const taxaB = ref.decididos > 0 ? ref.assinaram / ref.decididos : null;
+  const ultimoDia = d.fimDoTesteDoCartao.at(-1)?.dia;
+  return (
+    <div className="mb-6 rounded-2xl border border-ninho-borda bg-white p-5">
+      <h3 className="text-sm font-bold text-ninho-grafite">Puseram o cartão → assinaram</h3>
+      <div className="mt-3 grid gap-4 sm:grid-cols-3">
+        <div>
+          <div className="text-[11px] font-bold uppercase tracking-wide text-ninho-cinza">Já decidiram (passaram dos 7 dias)</div>
+          <div className="mt-1 text-3xl font-black tabular-nums text-ninho-grafite">
+            {f.cartaoDecididos > 0 ? pct(f.cartaoAssinaram, f.cartaoDecididos) : '—'}
+          </div>
+          <div className="text-xs text-ninho-cinza">
+            {f.cartaoAssinaram} de {f.cartaoDecididos} assinaram · de {f.cartao} que puseram o cartão
+          </div>
+        </div>
+        <div>
+          <div className="text-[11px] font-bold uppercase tracking-wide text-ninho-cinza">Ainda nos 7 dias grátis</div>
+          <div className="mt-1 text-3xl font-black tabular-nums text-ninho-grafite">{f.cartaoNoTeste}</div>
+          <div className="text-xs text-ninho-cinza">
+            {ultimoDia ? `Os 7 dias acabam até ${dataBR(ultimoDia)}: ` : ''}
+            {d.fimDoTesteDoCartao.map((x) => `${dataBR(x.dia)} (${x.pessoas})`).join(' · ')}
+          </div>
+        </div>
+        <div>
+          <div className="text-[11px] font-bold uppercase tracking-wide text-ninho-cinza">Referência: grupo B</div>
+          <div className="mt-1 text-3xl font-black tabular-nums text-ninho-roxo-escuro">
+            {taxaB == null ? '—' : pct(ref.assinaram, ref.decididos)}
+          </div>
+          <div className="text-xs text-ninho-cinza">
+            {ref.assinaram} de {ref.decididos} que puseram o cartão no B assinaram
+            {taxaB != null && f.cartaoNoTeste > 0
+              ? ` · no mesmo ritmo, uns ${Math.round(f.cartaoNoTeste * taxaB)} dos ${f.cartaoNoTeste} do D assinariam`
+              : ''}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
@@ -229,6 +271,8 @@ export function FunilDSecao({ d, quinzenas, hoje }: { d: FunilD; quinzenas: Quin
         Mesma taxa da Visão geral (todos os usuários, não só o D): assinaram ÷ quem teve o teste grátis terminado na
         quinzena, só bebês com 4+ dias de vida.
       </p>
+
+      <CartaoParaAssinatura f={f} d={d} />
 
       <div className="mb-6 grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <div className="rounded-2xl border border-ninho-borda bg-white p-5">
