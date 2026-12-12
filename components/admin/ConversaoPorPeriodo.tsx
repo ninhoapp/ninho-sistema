@@ -3,50 +3,15 @@
 import { useMemo, useState } from 'react';
 import type { ConversaoDoDia } from '@/lib/metrics';
 import { VerticalBarChart } from '@/components/admin/VerticalBarChart';
+import { dois, somarConversao, ultimasQuinzenas, ultimoDiaDoMes, type Faixa } from '@/lib/quinzenas';
 
 /** Abaixo disto a taxa oscila muito de um período para o outro. */
 const BASE_MINIMA = 30;
 const QUINZENAS_NO_GRAFICO = 8;
-const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 
-interface Faixa {
-  de: string;
-  ate: string;
-}
-
-function somar(dias: ConversaoDoDia[], f: Faixa) {
-  let assinantes = 0;
-  let naoAssinaram = 0;
-  for (const d of dias) {
-    if (d.dia < f.de || d.dia > f.ate) continue;
-    assinantes += d.assinantes;
-    naoAssinaram += d.naoAssinaram;
-  }
-  const base = assinantes + naoAssinaram;
-  return { assinantes, base, taxa: base > 0 ? (assinantes / base) * 100 : null };
-}
-
+const somar = somarConversao;
 const pct = (v: number) => `${v.toFixed(1).replace('.', ',')}%`;
 const dataBR = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
-const ultimoDiaDoMes = (ano: number, mes: number) => new Date(Date.UTC(ano, mes, 0)).getUTCDate();
-const dois = (n: number) => String(n).padStart(2, '0');
-
-/** Quinzena que contém o dia: 1–15 ou 16–fim do mês. */
-function quinzenaDe(iso: string): Faixa & { label: string } {
-  const ano = Number(iso.slice(0, 4));
-  const mes = Number(iso.slice(5, 7));
-  const primeira = Number(iso.slice(8, 10)) <= 15;
-  const ym = `${ano}-${dois(mes)}`;
-  return primeira
-    ? { de: `${ym}-01`, ate: `${ym}-15`, label: `1ª ${MESES[mes - 1]}` }
-    : { de: `${ym}-16`, ate: `${ym}-${dois(ultimoDiaDoMes(ano, mes))}`, label: `2ª ${MESES[mes - 1]}` };
-}
-
-function quinzenaAnterior(f: Faixa): string {
-  const d = new Date(`${f.de}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() - 1);
-  return d.toISOString().slice(0, 10);
-}
 
 export function ConversaoPorPeriodo({
   dias,
@@ -79,15 +44,10 @@ export function ConversaoPorPeriodo({
   const r = useMemo(() => somar(dias, faixa), [dias, faixa]);
 
   // Últimas quinzenas até a de hoje, da mais antiga para a mais nova.
-  const quinzenas = useMemo(() => {
-    const lista: (Faixa & { label: string })[] = [];
-    let q = quinzenaDe(hoje);
-    while (lista.length < QUINZENAS_NO_GRAFICO && q.ate >= primeiroDia) {
-      lista.unshift(q);
-      q = quinzenaDe(quinzenaAnterior(q));
-    }
-    return lista.map((q) => ({ ...q, ...somar(dias, q) }));
-  }, [dias, hoje, primeiroDia]);
+  const quinzenas = useMemo(
+    () => ultimasQuinzenas(hoje, QUINZENAS_NO_GRAFICO, primeiroDia).map((q) => ({ ...q, ...somar(dias, q) })),
+    [dias, hoje, primeiroDia],
+  );
 
   const selecionada = quinzenas.findIndex((q) => q.de === faixa.de && q.ate === faixa.ate);
   const invertida = faixa.de > faixa.ate;

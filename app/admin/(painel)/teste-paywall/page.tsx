@@ -24,6 +24,11 @@ import { FluxoNovoSecao, dataBR } from '@/components/admin/FluxoNovo';
 import { GroupedBarChart } from '@/components/admin/GroupedBarChart';
 import { FunilBDSecao } from '@/components/admin/FunilBD';
 import { fetchTesteBD } from '@/lib/teste-bd';
+import { fetchFunilD } from '@/lib/funil-d';
+import { FunilDSecao } from '@/components/admin/FunilDSecao';
+import { fetchAppUsersTodos } from '@/lib/app-users';
+import { conversaoPorDiaDeDecisao } from '@/lib/metrics';
+import { somarConversao, ultimasQuinzenas } from '@/lib/quinzenas';
 
 export const dynamic = 'force-dynamic';
 
@@ -434,6 +439,21 @@ async function TesteBD() {
   return <FunilBDSecao t={t} />;
 }
 
+/** Efetividade do D (dono, 12/12/2026): o B parou e a tela passou a medir o D. */
+async function EfetividadeD() {
+  let dados: [Awaited<ReturnType<typeof fetchFunilD>>, Awaited<ReturnType<typeof fetchAppUsersTodos>>];
+  try {
+    dados = await Promise.all([fetchFunilD(), fetchAppUsersTodos()]);
+  } catch (e) {
+    return <ErroParte parte="o funil do D" e={e} />;
+  }
+  const [d, users] = dados;
+  const hoje = hojeDubai();
+  const dias = conversaoPorDiaDeDecisao(users);
+  const quinzenas = ultimasQuinzenas(hoje, 3).map((q) => ({ ...q, ...somarConversao(dias, q) }));
+  return <FunilDSecao d={d} quinzenas={quinzenas} hoje={hoje} />;
+}
+
 async function Topo() {
   let dados: [Awaited<ReturnType<typeof fetchCartoes>>, Awaited<ReturnType<typeof fetchUsoPorUsuario>>, Awaited<ReturnType<typeof fetchTestePaywallGuardado>>];
   try {
@@ -464,15 +484,15 @@ export default async function TestePaywallPage() {
     <>
       <PageHeader
         title="Paywall e cartões"
-        subtitle="Quem pôs o cartão, quem cancelou, quando cada um vai ser cobrado e a conversão de verdade do fluxo atual."
+        subtitle="Como o D está indo: onde ele perde gente, quem pôs o cartão, quem cancelou e quando cada um vai ser cobrado."
         right={
           <Suspense fallback={null}>
             <SeloStatus />
           </Suspense>
         }
       />
-      <Suspense fallback={<Carregando texto="Carregando o teste B × D…" />}>
-        <TesteBD />
+      <Suspense fallback={<Carregando texto="Carregando o funil do D…" />}>
+        <EfetividadeD />
       </Suspense>
       <Suspense fallback={<Carregando texto="Carregando os cartões…" />}>
         <Topo />
@@ -510,6 +530,18 @@ async function ConversaoEHistorico() {
 
   return (
     <>
+      <details className="mb-8 mt-2 rounded-2xl border border-dashed border-ninho-borda bg-white px-5">
+        <summary className="cursor-pointer py-4 text-sm font-bold text-ninho-grafite">
+          Histórico dos testes (B × D e A × B × C){' '}
+          <span className="font-normal text-ninho-cinza">
+            · guardado, clique para abrir (o teste B × D encerrado em 10/12, números por grupo, antes × depois, quem saiu do app depois da tela, liberados
+            do B, cadastros por dia)
+          </span>
+        </summary>
+        <div className="pb-6">
+      <Suspense fallback={<Carregando texto="Carregando o teste B × D…" />}>
+        <TesteBD />
+      </Suspense>
       <h2 className="mb-1 text-base font-bold text-ninho-grafite">Conversão real · pagaram ÷ quem já decidiu</h2>
       <p className="mb-3 text-xs text-ninho-cinza">
         Decidiu = pagou ou o período grátis acabou. Quem ainda está nos dias grátis fica de fora, senão a taxa parece
@@ -518,7 +550,7 @@ async function ConversaoEHistorico() {
       <div className="mb-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <CartaoConversao
           destaque
-          selo="Vale daqui para frente"
+          selo="Até 05/12"
           cor={COR.C}
           titulo={`C atual · desde ${dataBR(DIA_MUDANCA)}`}
           t={cAtual}
@@ -553,15 +585,7 @@ async function ConversaoEHistorico() {
         grátis decidir.
       </Notice>
 
-      <details className="mb-8 mt-8 rounded-2xl border border-dashed border-ninho-borda bg-white px-5">
-        <summary className="cursor-pointer py-4 text-sm font-bold text-ninho-grafite">
-          Histórico do teste A × B × C{' '}
-          <span className="font-normal text-ninho-cinza">
-            · guardado, clique para abrir (números por grupo, antes × depois, quem saiu do app depois da tela, liberados
-            do B, cadastros por dia)
-          </span>
-        </summary>
-        <div className="pb-6">
+      <div className="mb-8" />
       <Notice tone="warn">
         <strong>Pôr o cartão não é pagar.</strong> No grupo B, quem começa os 7 dias grátis da loja
         ainda pode cancelar antes da primeira cobrança. A métrica que decide o teste é{' '}
