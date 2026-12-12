@@ -101,17 +101,18 @@ function Indicador({ titulo, valor, detalhe, cor = 'text-ninho-grafite' }: {
 
 /** Pedido do dono (12/12/2026): de todos que puseram o cartão no D, quantos
  *  assinaram e qual o %, contando só quem já passou dos 7 dias grátis. Com a
- *  referência do B (mesmo cartão com 7 dias grátis) enquanto o D é novo. */
+ *  referência do B e do C (mesmo cartão com 7 dias grátis) enquanto o D é novo. */
 function CartaoParaAssinatura({ f, d }: { f: FatiaD; d: FunilD }) {
-  const ref = d.referenciaB;
-  const taxaB = ref.decididos > 0 ? ref.assinaram / ref.decididos : null;
+  const refs = d.referencias.filter((r) => r.decididos > 0);
+  const soma = refs.reduce((a, r) => ({ dec: a.dec + r.decididos, ass: a.ass + r.assinaram }), { dec: 0, ass: 0 });
+  const taxaJunta = soma.dec > 0 ? soma.ass / soma.dec : null;
   const ultimoDia = d.fimDoTesteDoCartao.at(-1)?.dia;
   return (
     <div className="mb-6 rounded-2xl border border-ninho-borda bg-white p-5">
       <h3 className="text-sm font-bold text-ninho-grafite">Puseram o cartão → assinaram</h3>
       <div className="mt-3 grid gap-4 sm:grid-cols-3">
         <div>
-          <div className="text-[11px] font-bold uppercase tracking-wide text-ninho-cinza">Já decidiram (passaram dos 7 dias)</div>
+          <div className="text-[11px] font-bold uppercase tracking-wide text-ninho-cinza">D · já decidiram (passaram dos 7 dias)</div>
           <div className="mt-1 text-3xl font-black tabular-nums text-ninho-grafite">
             {f.cartaoDecididos > 0 ? pct(f.cartaoAssinaram, f.cartaoDecididos) : '—'}
           </div>
@@ -120,7 +121,7 @@ function CartaoParaAssinatura({ f, d }: { f: FatiaD; d: FunilD }) {
           </div>
         </div>
         <div>
-          <div className="text-[11px] font-bold uppercase tracking-wide text-ninho-cinza">Ainda nos 7 dias grátis</div>
+          <div className="text-[11px] font-bold uppercase tracking-wide text-ninho-cinza">D · ainda nos 7 dias grátis</div>
           <div className="mt-1 text-3xl font-black tabular-nums text-ninho-grafite">{f.cartaoNoTeste}</div>
           <div className="text-xs text-ninho-cinza">
             {ultimoDia ? `Os 7 dias acabam até ${dataBR(ultimoDia)}: ` : ''}
@@ -128,14 +129,15 @@ function CartaoParaAssinatura({ f, d }: { f: FatiaD; d: FunilD }) {
           </div>
         </div>
         <div>
-          <div className="text-[11px] font-bold uppercase tracking-wide text-ninho-cinza">Referência: grupo B</div>
+          <div className="text-[11px] font-bold uppercase tracking-wide text-ninho-cinza">Referência: B e C (mesmo cartão)</div>
           <div className="mt-1 text-3xl font-black tabular-nums text-ninho-roxo-escuro">
-            {taxaB == null ? '—' : pct(ref.assinaram, ref.decididos)}
+            {taxaJunta == null ? '—' : pct(soma.ass, soma.dec)}
           </div>
           <div className="text-xs text-ninho-cinza">
-            {ref.assinaram} de {ref.decididos} que puseram o cartão no B assinaram
-            {taxaB != null && f.cartaoNoTeste > 0
-              ? ` · no mesmo ritmo, uns ${Math.round(f.cartaoNoTeste * taxaB)} dos ${f.cartaoNoTeste} do D assinariam`
+            {soma.ass} de {soma.dec} assinaram
+            {refs.map((r) => ` · ${r.grupo}: ${pct(r.assinaram, r.decididos)} (${r.assinaram} de ${r.decididos})`).join('')}
+            {taxaJunta != null && f.cartaoNoTeste > 0
+              ? ` · no mesmo ritmo, uns ${Math.round(f.cartaoNoTeste * taxaJunta)} dos ${f.cartaoNoTeste} do D assinariam`
               : ''}
           </div>
         </div>
