@@ -54,13 +54,19 @@ function Funil({ etapas, perdas }: { etapas: Etapa[]; perdas: (string | null)[] 
             {/* A linha cresce com o texto (antes a altura era fixa e o texto
                 invadia a etapa de baixo); o trapézio estica junto. */}
             <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] items-stretch gap-4" style={{ minHeight: ALTURA }}>
-              <svg viewBox={`0 0 100 ${ALTURA}`} preserveAspectRatio="none" className="block h-full min-h-full w-full" aria-hidden>
-                <polygon
-                  points={`${50 - topo / 2},0 ${50 + topo / 2},0 ${50 + base / 2},${ALTURA - 4} ${50 - base / 2},${ALTURA - 4}`}
-                  fill={cor}
-                  opacity={1 - i * 0.12}
+              {/* Bloco com clip-path em vez de SVG: no Safari do iPhone o SVG
+                  com altura 100% travava a linha e o texto invadia a etapa de
+                  baixo. Absoluto, o desenho segue a altura que o texto pedir. */}
+              <div className="relative" aria-hidden>
+                <div
+                  className="absolute inset-0"
+                  style={{
+                    background: cor,
+                    opacity: 1 - i * 0.12,
+                    clipPath: `polygon(${50 - topo / 2}% 0, ${50 + topo / 2}% 0, ${50 + base / 2}% calc(100% - 4px), ${50 - base / 2}% calc(100% - 4px))`,
+                  }}
                 />
-              </svg>
+              </div>
               <div className="flex min-w-0 flex-col justify-center py-2">
                 <div className="text-sm font-semibold leading-tight text-ninho-grafite">{e.rotulo}</div>
                 <div className="flex flex-wrap items-baseline gap-x-2">
