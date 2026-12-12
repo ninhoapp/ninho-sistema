@@ -258,25 +258,72 @@ export function diasDeVida(birthDate: string | null, hoje: Date = new Date()): n
  * mostra. Quem herda o plano de outra conta (cuidador coberto por quem
  * paga) não entra: não foi uma decisão de compra dele.
  */
+/**
+ * Onde a conta entra na taxa de conversão: 'assinante', 'expirado' ou 'churn'
+ * (estão na base), 'fora' (bebê sem 4+ dias de vida ou conta sem bebê) ou
+ * null (ainda no teste, free ou plano herdado — não entram).
+ * Uma regra só para a taxa geral e para a taxa por período.
+ */
+export function classeConversao(
+  u: AppUser,
+  hoje: Date = new Date()
+): 'assinante' | 'expirado' | 'churn' | 'fora' | null {
+  if (!isPagante(u) && !isTrialExpirado(u) && !isChurn(u)) return null;
+  if (u.herdadoDe) return null;
+  const dias = diasDeVida(u.birthDate, hoje);
+  if (dias === null || dias <= IDADE_MIN_CONVERSAO_DIAS) return 'fora';
+  if (isPagante(u)) return 'assinante';
+  if (isChurn(u)) return 'churn';
+  return 'expirado';
+}
+
 export function taxaConversaoNascidos(users: AppUser[], hoje: Date = new Date()): TaxaConversao {
   let assinantes = 0;
   let expirados = 0;
   let churn = 0;
   let foraPeloBebe = 0;
   for (const u of users) {
-    if (!isPagante(u) && !isTrialExpirado(u) && !isChurn(u)) continue;
-    if (u.herdadoDe) continue;
-    const dias = diasDeVida(u.birthDate, hoje);
-    if (dias === null || dias <= IDADE_MIN_CONVERSAO_DIAS) {
-      foraPeloBebe++;
-      continue;
-    }
-    if (isPagante(u)) assinantes++;
-    else if (isChurn(u)) churn++;
-    else expirados++;
+    const c = classeConversao(u, hoje);
+    if (c === 'assinante') assinantes++;
+    else if (c === 'expirado') expirados++;
+    else if (c === 'churn') churn++;
+    else if (c === 'fora') foraPeloBebe++;
   }
   const base = assinantes + expirados + churn;
   return { taxa: base > 0 ? (assinantes / base) * 100 : 0, assinantes, base, expirados, foraPeloBebe };
+}
+
+/** Contas que chegaram à decisão num dia, para a taxa de conversão por período. */
+export interface ConversaoDoDia {
+  /** Dia em que o teste grátis acabou, AAAA-MM-DD no fuso de Dubai (padrão do painel). */
+  dia: string;
+  assinantes: number;
+  /** Expirados + churn: o teste acabou e não assinam hoje. */
+  naoAssinaram: number;
+}
+
+/**
+ * Taxa de conversão separada pelo dia em que o TESTE ACABOU — o dia da decisão
+ * (regra do dono, 12/12/2026). Somar os dias de um período dá a taxa de quem
+ * chegou à decisão naquele período. Quem ainda está no teste não tem decisão e
+ * não entra. Conta sem data de fim de teste usa o dia do cadastro. Mesma regra
+ * da taxa geral (`classeConversao`): a soma de todos os dias dá a taxa geral.
+ */
+export function conversaoPorDiaDeDecisao(users: AppUser[], hoje: Date = new Date()): ConversaoDoDia[] {
+  const porDia = new Map<string, ConversaoDoDia>();
+  for (const u of users) {
+    const c = classeConversao(u, hoje);
+    if (c !== 'assinante' && c !== 'expirado' && c !== 'churn') continue;
+    // Quem assinou antes do fim do teste já decidiu: conta no máximo até hoje,
+    // senão cairia numa data futura sem os que ainda vão decidir.
+    const fim = Math.min(new Date(u.trial_ends_at ?? u.created_at).getTime(), hoje.getTime());
+    const dia = new Date(fim).toLocaleDateString('en-CA', { timeZone: 'Asia/Dubai' });
+    let d = porDia.get(dia);
+    if (!d) porDia.set(dia, (d = { dia, assinantes: 0, naoAssinaram: 0 }));
+    if (c === 'assinante') d.assinantes++;
+    else d.naoAssinaram++;
+  }
+  return [...porDia.values()].sort((a, b) => a.dia.localeCompare(b.dia));
 }
 
 /** Texto do card — igual nas três telas que mostram a taxa. */

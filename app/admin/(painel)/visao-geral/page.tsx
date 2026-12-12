@@ -11,7 +11,9 @@ import {
   isPagante,
   pctChange,
   taxaConversaoNascidos,
+  conversaoPorDiaDeDecisao,
 } from '@/lib/metrics';
+import { ConversaoPorPeriodo } from '@/components/admin/ConversaoPorPeriodo';
 import { liquido, DIAS_TRIAL } from '@/lib/precos';
 import { PageHeader } from '@/components/admin/PageHeader';
 import { StatCard } from '@/components/admin/StatCard';
@@ -56,6 +58,8 @@ export default async function VisaoGeralPage() {
   const jaAssinaram = users.filter((u) => u.assinouEm || isPagante(u) || isChurn(u)).length;
   const pagantesSemCobranca = users.filter((u) => isPagante(u) && !u.assinouEm).length;
   const conversao = taxaConversaoNascidos(users);
+  const conversaoPorDia = conversaoPorDiaDeDecisao(users);
+  const hojeDubai = new Date(agora).toLocaleDateString('en-CA', { timeZone: 'Asia/Dubai' });
 
   // Cadastros e novos assinantes por dia nos últimos 7 dias — ritmo de crescimento.
   // Novo assinante = dia da 1ª cobrança (assinouEm). Conta mesmo quem cancelou
@@ -209,6 +213,10 @@ export default async function VisaoGeralPage() {
             </>
           }
         />
+      </div>
+
+      <div className="mb-8">
+        <ConversaoPorPeriodo dias={conversaoPorDia} hoje={hojeDubai} taxaGeral={conversao.taxa} />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
