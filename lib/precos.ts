@@ -39,8 +39,18 @@ export const PLANO_LABEL: Record<PlanoTier, string> = {
   premium: 'Premium',
 };
 
-/** Preço de tabela de um tier + ciclo. */
-export function precoDe(tier: PlanoTier, ciclo: PlanoCiclo, assinouEm?: string | null): number {
+/** Oferta única de desistência (dono, 12/12/2026; 00225 do Ninho-expo):
+ *  os dois anuais com preço menor, que aparecem UMA vez para quem desiste na
+ *  tela de planos. O preço vale enquanto a pessoa assinar. Espelha
+ *  NINHO_SKUS_OFERTA_UNICA de src/features/subscription/plans.ts do app. */
+export const SKUS_OFERTA_UNICA = ['ninho_bebe_premium_anual_oferta', 'ninho_basico_anual_oferta'];
+export const PRECOS_OFERTA_UNICA: Record<PlanoTier, number> = { basico: 59.9, premium: 89.9 };
+
+/** Preço de tabela de um tier + ciclo. `ofertaUnica`: assinou pela oferta de
+ *  desistência (só existe no anual) — vale o preço que ela paga de verdade,
+ *  em receita, MRR e comissão (dono, 12/12/2026). */
+export function precoDe(tier: PlanoTier, ciclo: PlanoCiclo, assinouEm?: string | null, ofertaUnica = false): number {
+  if (ofertaUnica && ciclo === 'anual') return PRECOS_OFERTA_UNICA[tier];
   // Sem data (pagou antes de purchase_verifications existir) também é antigo.
   if (ciclo === "mensal" && assinouEm !== undefined && (!assinouEm || assinouEm < PRECO_MENSAL_NOVO_DESDE_ISO)) {
     return PRECOS_MENSAIS_ANTIGOS[tier];
@@ -52,8 +62,8 @@ const PRECO_MENSAL_NOVO_DESDE_ISO = new Date(PRECO_MENSAL_NOVO_DESDE).toISOStrin
 
 /** Quanto esse plano vale POR MÊS — anual entra rateado por 12, pra não
  *  inflar o mês em que a loja cobrou os 12 de uma vez. */
-export function precoMensalizado(tier: PlanoTier, ciclo: PlanoCiclo, assinouEm?: string | null): number {
-  const p = precoDe(tier, ciclo, assinouEm);
+export function precoMensalizado(tier: PlanoTier, ciclo: PlanoCiclo, assinouEm?: string | null, ofertaUnica = false): number {
+  const p = precoDe(tier, ciclo, assinouEm, ofertaUnica);
   return ciclo === 'anual' ? p / 12 : p;
 }
 

@@ -57,6 +57,9 @@ const PRECO_TABELA_MILI: Record<string, number> = {
   ninho_basico_anual: 89_900,
   ninho_bebe_premium_mensal: 14_900,
   ninho_bebe_premium_anual: 129_900,
+  // Oferta única de desistência (00225 do Ninho-expo): preço menor no próprio produto.
+  ninho_basico_anual_oferta: 59_900,
+  ninho_bebe_premium_anual_oferta: 89_900,
 };
 
 // ─── Leitura paginada ────────────────────────────────────────────────────

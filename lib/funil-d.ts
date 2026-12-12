@@ -13,6 +13,7 @@
  * Cartão, pagou e decidido vêm da view teste_paywall_participantes (as mesmas
  * contas do resto da tela). Os passos do meio vêm de analytics_events.
  */
+import { SKUS_OFERTA_UNICA } from '@/lib/precos';
 import { appDb } from '@/lib/supabase/server';
 import { lerTudo } from '@/lib/supabase/paginar';
 import { fetchUsoPorUsuario } from '@/lib/app-users';
@@ -24,7 +25,9 @@ const EV_TOCOU = 'assinar_clique';
 const EV_DESISTIU_NA_LOJA = 'compra_cancelada';
 const EV_FALHOU = 'compra_falhou';
 const EV_FECHOU = 'tela_assinar_fechada';
-const EVENTOS = [EV_VIU, EV_TOCOU, EV_DESISTIU_NA_LOJA, EV_FALHOU, EV_FECHOU];
+const EV_OFERTA = 'oferta_unica_exibida';
+const EVENTOS = [EV_VIU, EV_TOCOU, EV_DESISTIU_NA_LOJA, EV_FALHOU, EV_FECHOU, EV_OFERTA];
+
 
 export interface FatiaD {
   direcionados: number;
@@ -46,6 +49,10 @@ export interface FatiaD {
   cartaoDecididos: number;
   cartaoAssinaram: number;
   decididos: number;
+  /** Viram a oferta única (X ou cancelou na loja). */
+  viramOferta: number;
+  /** Puseram o cartão num produto da oferta única. */
+  cartaoPelaOferta: number;
 }
 
 export interface DiaD {
@@ -75,7 +82,7 @@ interface Linha {
 const vazia = (): FatiaD => ({
   direcionados: 0, viram: 0, tocaram: 0, cartao: 0, assinaram: 0, desistiramNaLoja: 0, falharam: 0,
   fecharamNoX: 0, semCartao: 0, semCartaoLancando: 0, cartaoNoTeste: 0, cartaoDecididos: 0,
-  cartaoAssinaram: 0, decididos: 0,
+  cartaoAssinaram: 0, decididos: 0, viramOferta: 0, cartaoPelaOferta: 0,
 });
 
 const diaDubai = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Dubai' });
@@ -97,6 +104,7 @@ export async function fetchFunilD(): Promise<FunilD> {
 
   const ids = linhas.map((l) => String(l.profile_id));
   const eventos = new Map<string, Set<string>>();
+  const pelaOferta = new Set<string>();
   const xPorPessoa = new Map<string, number>();
   // Em lotes, para a lista de ids não estourar o tamanho da URL.
   const lotes: string[][] = [];
@@ -104,7 +112,7 @@ export async function fetchFunilD(): Promise<FunilD> {
   const [uso] = await Promise.all([
     fetchUsoPorUsuario(),
     ...lotes.map(async (lote) => {
-      const [ev, xs] = await Promise.all([
+      const [ev, xs, compras] = await Promise.all([
         lerTudo<{ profile_id: string; event_name: string }>('funil D (eventos)', (de, ate) =>
           sb
             .from('analytics_events')
@@ -115,7 +123,15 @@ export async function fetchFunilD(): Promise<FunilD> {
             .range(de, ate),
         ),
         sb.from('profiles').select('id,paywall_x_segundos').in('id', lote),
+        sb
+          .from('purchase_verifications')
+          .select('profile_id')
+          .in('profile_id', lote)
+          .in('product_id', SKUS_OFERTA_UNICA)
+          .eq('status', 'verificado'),
       ]);
+      if (compras.error) throw new Error(`Funil do D (oferta): ${compras.error.message}`);
+      for (const c of compras.data ?? []) pelaOferta.add(String(c.profile_id));
       if (ev.error) throw new Error(`Funil do D (eventos): ${ev.error.message}`);
       for (const e of ev.data) {
         const id = String(e.profile_id);
@@ -171,6 +187,8 @@ export async function fetchFunilD(): Promise<FunilD> {
         if (pagou) f.cartaoAssinaram++;
       }
       if (l.decidido) f.decididos++;
+      if (ev.has(EV_OFERTA)) f.viramOferta++;
+      if (pelaOferta.has(id)) f.cartaoPelaOferta++;
     }
 
     const dia = diaDubai(l.entrou_em);

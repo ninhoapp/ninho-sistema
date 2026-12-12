@@ -5,6 +5,7 @@
  * `public.assinatura_estado` (migration 00022), que é a fonte única. Se a
  * regra de quem é pagante mudar, muda no SQL e o painel acompanha sozinho.
  */
+import { SKUS_OFERTA_UNICA } from '@/lib/precos';
 import { cache } from 'react';
 import { cacheCompacto } from '@/lib/cache-compacto';
 import { appDb } from '@/lib/supabase/server';
@@ -52,6 +53,10 @@ export interface AppUser {
    *  pagou (ou pagou antes de `purchase_verifications` existir). NÃO confundir
    *  com `created_at`, que é a data do cadastro. */
   assinouEm: string | null;
+  /** A compra verificada MAIS RECENTE é de um produto da oferta única de
+   *  desistência (SKUS_OFERTA_UNICA): veio do resgate, não do fluxo normal,
+   *  e paga o preço menor (lib/precos.ts). */
+  ofertaUnica: boolean;
   /** Nos 7 dias grátis da loja (pôs o cartão, ainda não pagou). Não é
    *  assinante: `estado` vem como `trial_ativo` (ver ajustarTesteLoja). */
   emTesteLoja: boolean;
@@ -218,6 +223,7 @@ async function fetchPrimeiroNascimento(): Promise<Map<string, string>> {
 interface CompraRow {
   profile_id: string;
   created_at: string;
+  product_id: string | null;
 }
 
 /**
@@ -230,13 +236,14 @@ interface CompraRow {
  * `current_period_end` menos um ciclo — isso dá o início do período ATUAL,
  * que numa renovação já não é mais a data em que a pessoa virou cliente.
  */
-async function fetchAssinouEm(): Promise<Map<string, string>> {
+async function fetchAssinouEm(): Promise<{ assinouEm: Map<string, string>; ofertaUnica: Set<string> }> {
   const sb = appDb();
   const out = new Map<string, string>();
+  const ultimo = new Map<string, string | null>();
   const { data, error } = await lerTudo<CompraRow>('purchase_verifications', (de, ate) =>
     sb
       .from('purchase_verifications')
-      .select('profile_id,created_at')
+      .select('profile_id,created_at,product_id')
       .eq('status', 'verificado')
       .order('created_at', { ascending: true })
       .order('id')
@@ -244,13 +251,17 @@ async function fetchAssinouEm(): Promise<Map<string, string>> {
   );
   if (error) {
     console.error('[painel] purchase_verifications falhou:', error.message);
-    return out;
+    return { assinouEm: out, ofertaUnica: new Set() };
   }
-  // Ordenado crescente: o primeiro que cair no mapa é o mais antigo.
+  // Ordenado crescente: o primeiro que cair no mapa é o mais antigo, e o
+  // último a passar é a compra mais recente (o produto que vale hoje).
   for (const c of (data as CompraRow[] | null) ?? []) {
     if (!out.has(c.profile_id)) out.set(c.profile_id, c.created_at);
+    ultimo.set(c.profile_id, c.product_id);
   }
-  return out;
+  const ofertaUnica = new Set<string>();
+  for (const [id, prod] of ultimo) if (prod && SKUS_OFERTA_UNICA.includes(prod)) ofertaUnica.add(id);
+  return { assinouEm: out, ofertaUnica };
 }
 
 interface AppleAdsRow {
@@ -404,7 +415,7 @@ async function fetchAppUsersRaw(): Promise<AppUser[]> {
 
   // profiles e a view não têm FK declarada entre si, então PostgREST não faz o
   // embed — busca separado e junta aqui.
-  const [profilesRes, estadosRes, efetivosRes, nascimentos, assinouEm, appleAds, indicacoes, consultoraEm, landing, bebes] = await Promise.all([
+  const [profilesRes, estadosRes, efetivosRes, nascimentos, compras, appleAds, indicacoes, consultoraEm, landing, bebes] = await Promise.all([
     lerTudo<ProfileRow>('profiles', (de, ate) =>
       sb
         .from('profiles')
@@ -445,7 +456,7 @@ async function fetchAppUsersRaw(): Promise<AppUser[]> {
   const lista: AppUser[] = profiles.map((p) => {
     const e = estadoByProfile.get(p.id);
     const ef = efetivos.get(p.id);
-    const teste = ajustarTesteLoja(e, corrigirChurnPorData(e), assinouEm.get(p.id) ?? null);
+    const teste = ajustarTesteLoja(e, corrigirChurnPorData(e), compras.assinouEm.get(p.id) ?? null);
     const estadoProprio = teste.estado;
     const apple = appleAds.get(p.id);
     const ind = indicacoes.get(p.id);
@@ -480,6 +491,7 @@ async function fetchAppUsersRaw(): Promise<AppUser[]> {
       herdadoDe: ef?.coberto_por ?? null,
       birthDate: nascimentos.get(p.id) ?? null,
       assinouEm: teste.assinouEm,
+      ofertaUnica: compras.ofertaUnica.has(p.id),
       emTesteLoja: teste.emTesteLoja,
       cancelouTesteLoja: teste.cancelouTesteLoja === true && !ef?.coberto_por,
       testeLojaAte: e?.teste_loja_ate ?? null,

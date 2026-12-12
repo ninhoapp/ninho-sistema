@@ -263,6 +263,16 @@ export function FunilDSecao({ d, quinzenas, hoje }: { d: FunilD; quinzenas: Quin
             </p>
           </div>
           <Indicador
+            titulo="Oferta única · anual com desconto"
+            valor={f.viramOferta > 0 ? `${f.cartaoPelaOferta} de ${f.viramOferta}` : '—'}
+            cor={f.cartaoPelaOferta > 0 ? 'text-state-success' : 'text-ninho-grafite'}
+            detalhe={
+              f.viramOferta > 0
+                ? `${pct(f.cartaoPelaOferta, f.viramOferta)} de quem viu a oferta pôs o cartão nela · aparece uma vez para quem desiste (X ou cancelou na loja)`
+                : 'Ainda ninguém viu: entra com o build novo e os 2 produtos aprovados pela Apple.'
+            }
+          />
+          <Indicador
             titulo="Fecharam no X"
             valor={String(f.fecharamNoX)}
             detalhe={`${pct(f.fecharamNoX, f.viram)} de quem viu os planos`}

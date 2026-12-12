@@ -54,13 +54,15 @@ export function planoDoUsuario(u: AppUser): PlanoKey {
 
 /** Rótulo da assinatura — "Premium anual", "Básico mensal". */
 export function planoLabel(u: AppUser): string {
-  return `${PLANO_LABEL[tierDoUsuario(u)]} ${cicloDoUsuario(u)}`;
+  // "· oferta" = assinou pela oferta única de desistência (resgate), não
+  // pelo fluxo normal — o dono olha isso para medir o resgate.
+  return `${PLANO_LABEL[tierDoUsuario(u)]} ${cicloDoUsuario(u)}${u.ofertaUnica ? ' · oferta' : ''}`;
 }
 
 /** Preço de tabela: o que a loja cobra POR COBRANÇA (anual = valor do ano). */
 export function priceForUser(u: AppUser): number {
   // Mensal assinado antes de 06/11/2026 segue no preço antigo (lib/precos.ts).
-  return precoDe(tierDoUsuario(u), cicloDoUsuario(u), u.assinouEm ? new Date(u.assinouEm).toISOString() : null);
+  return precoDe(tierDoUsuario(u), cicloDoUsuario(u), u.assinouEm ? new Date(u.assinouEm).toISOString() : null, u.ofertaUnica);
 }
 
 /**
@@ -71,7 +73,7 @@ export function priceForUser(u: AppUser): number {
  * `receitaNoMes`, que é regime de caixa.
  */
 export function monthlyRevenueForUser(u: AppUser): number {
-  return precoMensalizado(tierDoUsuario(u), cicloDoUsuario(u), u.assinouEm ? new Date(u.assinouEm).toISOString() : null);
+  return precoMensalizado(tierDoUsuario(u), cicloDoUsuario(u), u.assinouEm ? new Date(u.assinouEm).toISOString() : null, u.ofertaUnica);
 }
 
 // ── Receita de caixa ──────────────────────────────────────

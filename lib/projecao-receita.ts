@@ -77,7 +77,7 @@ export function cobrancasPrevistas(
 
     if (u.emTesteLoja && u.testeLojaAte) {
       // Assina no fim dos dias grátis: preço de tabela daquele dia.
-      const preco = precoDe(tierDoUsuario(u), cicloDoUsuario(u), new Date(u.testeLojaAte).toISOString());
+      const preco = precoDe(tierDoUsuario(u), cicloDoUsuario(u), new Date(u.testeLojaAte).toISOString(), u.ofertaUnica);
       let d = new Date(u.testeLojaAte);
       // Já passou do fim e ainda não virou pagante: a loja cobra a qualquer
       // momento, conta como agora.
