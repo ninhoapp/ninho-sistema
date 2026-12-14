@@ -39,3 +39,7 @@ export function anotarTempo(t: string) {
   TEMPOS.push(t);
   if (TEMPOS.length > 80) TEMPOS.splice(0, TEMPOS.length - 80);
 }
+export function iniciarTempos(): number {
+  TEMPOS.length = 0;
+  return Date.now();
+}
