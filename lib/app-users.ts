@@ -10,7 +10,7 @@ import { cache } from 'react';
 import { cacheCompacto } from '@/lib/cache-compacto';
 import { createHash } from 'node:crypto';
 import { appDb, painelDb } from '@/lib/supabase/server';
-import { anotarTempo, lerTudo } from '@/lib/supabase/paginar';
+import { lerTudo } from '@/lib/supabase/paginar';
 import { resolverOrigem, appleAdsValido, type Origem } from '@/lib/origem';
 
 /** Tag do cache de usuários do app — quem altera usuário chama revalidateTag. */
@@ -175,6 +175,14 @@ interface EfetivoRow {
 async function fetchPlanoEfetivo(): Promise<Map<string, EfetivoRow> | null> {
   const sb = appDb();
   const out = new Map<string, EfetivoRow>();
+  // Numa chamada só (migration 00228 do app): paginando, cada página refaz o
+  // plano efetivo de todas as contas (~4 s com 3.351 contas, 14/12/2026).
+  // Sem a 00228 aplicada, volta a paginar a view.
+  const json = await sb.rpc('usuarios_admin_json');
+  if (!json.error && Array.isArray(json.data)) {
+    for (const r of json.data as EfetivoRow[]) out.set(r.id, r);
+    return out;
+  }
   const { data, error } = await lerTudo<EfetivoRow>('usuarios_admin', (de, ate) =>
     sb
       .from('usuarios_admin')
@@ -754,9 +762,7 @@ interface UsoRow {
  */
 async function lerUsoRowsAgora(): Promise<UsoRow[]> {
   const sb = appDb();
-  const tu = Date.now();
   const json = await sb.rpc('get_uso_por_usuario_json');
-  anotarTempo(`uso_json ${Date.now() - tu}ms`);
   if (!json.error && Array.isArray(json.data)) return json.data as UsoRow[];
   const { data, error } = await lerTudo<UsoRow>('get_uso_por_usuario', (de, ate) =>
     sb.rpc('get_uso_por_usuario').order('profile_id').range(de, ate),
