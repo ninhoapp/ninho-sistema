@@ -101,7 +101,24 @@ type FilterCol = SortKey;
 /** Linhas desenhadas de cada vez na tabela (o resto vem no botão). */
 const LINHAS_POR_VEZ = 150;
 
-type StatKey = 'total' | 'hoje' | 'assinantes' | 'trial_ativo' | 'trial_expirado';
+type StatKey = 'total' | 'hoje' | 'assinantes' | 'trial_ativo' | 'trial_expirado' | 'apagar';
+
+/**
+ * Conta que pode ser apagada sem perder nada (dono, 14/12/2026): o teste já
+ * acabou sem pagar, nenhum lançamento nem momento, abriu o app no máximo um
+ * dia, bebê já nascido e plano próprio (não herdado de quem paga).
+ */
+function podeApagar(r: UsuarioRow, hoje: string): boolean {
+  return (
+    (r.status === 'Free trial expirado' || r.status === 'Cancelou o teste') &&
+    r.registros === 0 &&
+    r.momentos === 0 &&
+    r.diasAbertura <= 1 &&
+    !!r.birthDate &&
+    r.birthDate <= hoje &&
+    !r.herdadoDe
+  );
+}
 
 // Larguras padrão em px, na ordem das células: a primeira é a caixinha de
 // seleção (que não ordena nem filtra), as outras seguem CABECALHOS.
@@ -484,6 +501,7 @@ export function UsuariosTable({
       assinantes: rows.filter((r) => STATUS_ASSINANTE.includes(r.status)).length,
       trial_ativo: rows.filter((r) => STATUS_TRIAL_ATIVO.includes(r.status)).length,
       trial_expirado: rows.filter((r) => r.status === 'Free trial expirado').length,
+      apagar: rows.filter((r) => podeApagar(r, hojeStr)).length,
     }),
     [rows, hojeStr]
   );
@@ -494,6 +512,7 @@ export function UsuariosTable({
     { key: 'assinantes', label: 'Assinantes', value: statCounts.assinantes },
     { key: 'trial_ativo', label: 'Trial ativo', value: statCounts.trial_ativo },
     { key: 'trial_expirado', label: 'Trial expirado', value: statCounts.trial_expirado },
+    { key: 'apagar', label: 'Podem apagar', value: statCounts.apagar },
   ];
 
   /** Opções do filtro de cada coluna, derivadas das linhas de verdade —
@@ -536,6 +555,7 @@ export function UsuariosTable({
     if (statFilter === 'assinantes') r = r.filter((u) => STATUS_ASSINANTE.includes(u.status));
     if (statFilter === 'trial_ativo') r = r.filter((u) => STATUS_TRIAL_ATIVO.includes(u.status));
     if (statFilter === 'trial_expirado') r = r.filter((u) => u.status === 'Free trial expirado');
+    if (statFilter === 'apagar') r = r.filter((u) => podeApagar(u, hojeStr));
 
     if (busca.trim()) {
       const q = busca.trim().toLowerCase();
@@ -714,7 +734,7 @@ export function UsuariosTable({
   return (
     <div>
       {/* ── Cards clicáveis (filtro rápido) ──────────────────────────── */}
-      <section className="mb-4 grid grid-cols-2 gap-4 md:grid-cols-4 xl:grid-cols-7">
+      <section className="mb-4 grid grid-cols-2 gap-4 md:grid-cols-4 xl:grid-cols-8">
         {/* Dois totais (dono, 14/12/2026): contas apagadas saem do "Total hoje"
             mas continuam aqui, que é a base da taxa de conversão. */}
         <div className="rounded-2xl border border-ninho-borda bg-white p-5">
