@@ -1,7 +1,7 @@
 import { requireRole } from '@/lib/auth/guard';
 import { montarAnalise, produtoLabel, type CampanhaResumo, type Canal } from '@/lib/analise';
 import { formatDate, taxaConversaoNascidos, taxaConversaoHint } from '@/lib/metrics';
-import { fetchAppUsers } from '@/lib/app-users';
+import { fetchAppUsers, fetchContasApagadas } from '@/lib/app-users';
 import { PageHeader } from '@/components/admin/PageHeader';
 import { StatCard } from '@/components/admin/StatCard';
 import { Notice } from '@/components/admin/Notice';
@@ -126,8 +126,9 @@ function CardCampanha({ c, emailRastreado }: { c: CampanhaResumo; emailRastreado
 
 export default async function AnalisePage() {
   await requireRole('admin');
-  const [a, users] = await Promise.all([montarAnalise(), fetchAppUsers()]);
-  const conversao = taxaConversaoNascidos(users);
+  const [a, users, apagadas] = await Promise.all([montarAnalise(), fetchAppUsers(), fetchContasApagadas()]);
+  // Contas apagadas seguem na taxa (base = todas que já vieram).
+  const conversao = taxaConversaoNascidos([...users, ...apagadas]);
 
   if (!a) {
     return (

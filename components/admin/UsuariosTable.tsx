@@ -98,6 +98,9 @@ type SortKey =
 
 type FilterCol = SortKey;
 
+/** Linhas desenhadas de cada vez na tabela (o resto vem no botão). */
+const LINHAS_POR_VEZ = 150;
+
 type StatKey = 'total' | 'hoje' | 'assinantes' | 'trial_ativo' | 'trial_expirado';
 
 // Larguras padrão em px, na ordem das células: a primeira é a caixinha de
@@ -416,12 +419,16 @@ export function UsuariosTable({
   usuariosPorDia,
   usuariosPorMes,
   conversao,
+  apagadas = 0,
 }: {
   rows: UsuarioRow[];
   usuariosPorDia?: SeriesPoint[];
   usuariosPorMes?: SeriesPoint[];
   /** Taxa de conversão (bebês já nascidos) — card informativo, não filtra. */
   conversao?: { valor: string; hint: string };
+  /** Contas já apagadas (painel.contas_apagadas): somam no card "Total que já
+   *  veio", que é a base da taxa de conversão. */
+  apagadas?: number;
 }) {
   const [busca, setBusca] = useState('');
   const [dateFrom, setDateFrom] = useState('');
@@ -482,7 +489,7 @@ export function UsuariosTable({
   );
 
   const statCards: { key: StatKey; label: string; value: number }[] = [
-    { key: 'total', label: 'Total', value: statCounts.total },
+    { key: 'total', label: 'Total hoje', value: statCounts.total },
     { key: 'hoje', label: 'Novos usuários hoje', value: statCounts.hoje },
     { key: 'assinantes', label: 'Assinantes', value: statCounts.assinantes },
     { key: 'trial_ativo', label: 'Trial ativo', value: statCounts.trial_ativo },
@@ -610,6 +617,15 @@ export function UsuariosTable({
 
   const hasFilter = busca || sort || hasColFilter || statFilter !== 'total' || dateFrom || dateTo;
 
+  // Só as primeiras linhas vão para a tela (dono, 14/12/2026: com 3.350
+  // contas a página pesava 9,5 MB e levava até 15 s para abrir). Cards,
+  // filtros, seleção, e-mails e Excel continuam usando TODAS as linhas
+  // filtradas; mudou filtro ou ordem, volta para as primeiras.
+  const [mostrar, setMostrar] = useState({ de: filteredRows, n: LINHAS_POR_VEZ });
+  const nNaTela = mostrar.de === filteredRows ? mostrar.n : LINHAS_POR_VEZ;
+  const linhasNaTela = filteredRows.length > nNaTela ? filteredRows.slice(0, nNaTela) : filteredRows;
+  const faltam = filteredRows.length - linhasNaTela.length;
+
   // A seleção só vale pra quem está VISÍVEL — filtrou, sai da conta (e da
   // exclusão). Sem isso dava pra apagar alguém que já nem está na tela.
   const visiveisIds = useMemo(() => new Set(filteredRows.map((r) => r.id)), [filteredRows]);
@@ -698,7 +714,16 @@ export function UsuariosTable({
   return (
     <div>
       {/* ── Cards clicáveis (filtro rápido) ──────────────────────────── */}
-      <section className={`mb-4 grid grid-cols-2 gap-4 ${conversao ? 'md:grid-cols-3 xl:grid-cols-6' : 'md:grid-cols-5'}`}>
+      <section className="mb-4 grid grid-cols-2 gap-4 md:grid-cols-4 xl:grid-cols-7">
+        {/* Dois totais (dono, 14/12/2026): contas apagadas saem do "Total hoje"
+            mas continuam aqui, que é a base da taxa de conversão. */}
+        <div className="rounded-2xl border border-ninho-borda bg-white p-5">
+          <p className="text-xs uppercase tracking-wide text-ninho-cinza">Total que já veio</p>
+          <p className="mt-1 text-3xl font-bold text-ninho-roxo-escuro">{rows.length + apagadas}</p>
+          <p className="mt-1 text-[10px] text-ninho-cinza">
+            {apagadas > 0 ? `${apagadas} já apagadas` : 'Todas as contas até hoje'}
+          </p>
+        </div>
         {statCards.map(({ key, label, value }) => {
           const active = statFilter === key;
           return (
@@ -1059,7 +1084,7 @@ export function UsuariosTable({
                 </td>
               </tr>
             )}
-            {filteredRows.map((r) => {
+            {linhasNaTela.map((r) => {
               const d = dias(r);
               const marcado = sel.has(r.id);
               return (
@@ -1202,6 +1227,27 @@ export function UsuariosTable({
             })}
           </tbody>
         </DualScrollTable>
+        {faltam > 0 && (
+          <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-sm">
+            <span className="text-ninho-cinza">
+              Mostrando {linhasNaTela.length} de {filteredRows.length}
+            </span>
+            <button
+              type="button"
+              onClick={() => setMostrar({ de: filteredRows, n: nNaTela + 500 })}
+              className="rounded-pill border border-ninho-borda bg-white px-4 py-1.5 font-semibold text-ninho-roxo-escuro hover:border-ninho-roxo"
+            >
+              Mostrar mais {Math.min(500, faltam)}
+            </button>
+            <button
+              type="button"
+              onClick={() => setMostrar({ de: filteredRows, n: filteredRows.length })}
+              className="rounded-pill border border-ninho-borda bg-white px-4 py-1.5 font-semibold text-ninho-roxo-escuro hover:border-ninho-roxo"
+            >
+              Mostrar todas
+            </button>
+          </div>
+        )}
       </section>
 
       <p className="mt-3 text-xs text-ninho-cinza">

@@ -8,8 +8,9 @@
 import { SKUS_OFERTA_UNICA } from '@/lib/precos';
 import { cache } from 'react';
 import { cacheCompacto } from '@/lib/cache-compacto';
-import { appDb } from '@/lib/supabase/server';
-import { anotarTempo, lerTudo } from '@/lib/supabase/paginar';
+import { createHash } from 'node:crypto';
+import { appDb, painelDb } from '@/lib/supabase/server';
+import { lerTudo } from '@/lib/supabase/paginar';
 import { resolverOrigem, appleAdsValido, type Origem } from '@/lib/origem';
 
 /** Tag do cache de usuários do app — quem altera usuário chama revalidateTag. */
@@ -69,6 +70,10 @@ export interface AppUser {
   /** Conta de teste do dono/consultora de teste: fora das métricas, mas conta
    *  nos funis de link (é com elas que o dono testa o rastreio). */
   contaDoDono: boolean;
+  /** Conta que já foi apagada (painel.contas_apagadas, migration 00227 do
+   *  app). Só aparece na lista de `fetchContasApagadas`, que entra na taxa de
+   *  conversão e no card "Total que já veio". */
+  apagadaEm?: string;
   /** De onde a conta veio: Apple Ads (confirmado pela Apple) > /landing
    *  (tráfego orgânico, 00194) > resposta do onboarding > sem informação.
    *  Ver lib/origem.ts. */
@@ -749,9 +754,7 @@ interface UsoRow {
  */
 async function lerUsoRowsAgora(): Promise<UsoRow[]> {
   const sb = appDb();
-  const t0 = Date.now();
   const json = await sb.rpc('get_uso_por_usuario_json');
-  anotarTempo(`get_uso_por_usuario_json ${Date.now() - t0}ms ${Array.isArray(json.data) ? json.data.length : 'erro'} linhas`);
   if (!json.error && Array.isArray(json.data)) return json.data as UsoRow[];
   const { data, error } = await lerTudo<UsoRow>('get_uso_por_usuario', (de, ate) =>
     sb.rpc('get_uso_por_usuario').order('profile_id').range(de, ate),
@@ -797,3 +800,93 @@ export async function fetchUsoPorUsuario(opts: { aoVivo?: boolean } = {}): Promi
   }
   return map;
 }
+
+interface ApagadaRow {
+  profile_id: string;
+  criada_em: string;
+  apagada_em: string;
+  email_md5: string | null;
+  nascimento: string | null;
+  estado: Estado | null;
+  plan: 'free' | 'basico' | 'premium' | null;
+  trial_ends_at: string | null;
+  current_period_end: string | null;
+  teste_loja_ate: string | null;
+  assinou_em: string | null;
+  coberto_por: string | null;
+}
+
+/**
+ * Contas que já foram apagadas, no formato de AppUser (dono, 14/12/2026).
+ *
+ * O dono apaga contas antigas que nunca usaram o app. A taxa de conversão é
+ * de TODAS as contas que já vieram: sem estas, cada conta apagada tiraria um
+ * "expirado" da base e a taxa subiria sozinha. A função que apaga
+ * (painel.excluir_usuario) guarda o mínimo antes de apagar; aqui o estado
+ * passa pelos mesmos ajustes das contas vivas. Sem nome, e-mail ou telefone.
+ * Antes da migration 00227 a tabela não existe e a lista vem vazia.
+ */
+export const fetchContasApagadas = cache(async (): Promise<AppUser[]> => {
+  if (!appDbConfigured()) return [];
+  const { data, error } = await lerTudo<ApagadaRow>('contas_apagadas', (de, ate) =>
+    painelDb()
+      .from('contas_apagadas')
+      .select(
+        'profile_id,criada_em,apagada_em,email_md5,nascimento,estado,plan,trial_ends_at,current_period_end,teste_loja_ate,assinou_em,coberto_por',
+      )
+      .order('profile_id')
+      .range(de, ate),
+  );
+  if (error) return [];
+  const md5Dono = new Set(Array.from(CONTAS_DO_DONO, (e) => createHash('md5').update(e).digest('hex')));
+  return data
+    .filter((r) => !md5Dono.has(r.email_md5 ?? ''))
+    .map((r): AppUser => {
+      const e: EstadoRow = {
+        profile_id: r.profile_id,
+        plan: r.plan,
+        plan_interval: null,
+        trial_ends_at: r.trial_ends_at,
+        current_period_end: r.current_period_end,
+        estado: r.estado ?? 'free',
+        teste_loja_ate: r.teste_loja_ate,
+      };
+      const teste = ajustarTesteLoja(e, corrigirChurnPorData(e), r.assinou_em);
+      return {
+        id: r.profile_id,
+        name: null,
+        email: null,
+        phone: null,
+        created_at: r.criada_em,
+        timezone: null,
+        estado: teste.estado,
+        plan: r.plan,
+        plan_interval: null,
+        trial_ends_at: r.trial_ends_at,
+        current_period_end: r.current_period_end,
+        estadoEfetivo: teste.estado,
+        planoEfetivo: r.plan === 'basico' || r.plan === 'premium' ? r.plan : 'free',
+        planIntervalEfetivo: null,
+        trialEndsAtEfetivo: r.trial_ends_at,
+        currentPeriodEndEfetivo: r.current_period_end,
+        herdadoDe: r.coberto_por,
+        birthDate: r.nascimento,
+        assinouEm: teste.assinouEm,
+        ofertaUnica: false,
+        emTesteLoja: teste.emTesteLoja,
+        cancelouTesteLoja: teste.cancelouTesteLoja === true && !r.coberto_por,
+        testeLojaAte: r.teste_loja_ate,
+        contaDoDono: false,
+        origem: resolverOrigem(false, null, null, null),
+        appleAdsCampaignId: null,
+        lojaApple: null,
+        parceiroCodigo: null,
+        parceiroMetodo: null,
+        parceiroAtribuidoEm: null,
+        consultoraAtribuidaEm: null,
+        consultoraId: null,
+        atribuicaoDupla: null,
+        apagadaEm: r.apagada_em,
+      };
+    });
+});

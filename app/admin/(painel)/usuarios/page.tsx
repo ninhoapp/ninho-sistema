@@ -1,6 +1,7 @@
 import { requireRole } from '@/lib/auth/guard';
 import {
   fetchAppUsersAoVivo,
+  fetchContasApagadas,
   fetchUsoPorUsuario,
   appDbConfigured,
   accountStatus,
@@ -12,7 +13,6 @@ import { paisDoFuso, paisDoIso } from '@/lib/pais';
 import { listPerfis } from '@/lib/painel/store';
 import { listConsultoras } from '@/lib/consultoras';
 import { PageHeader } from '@/components/admin/PageHeader';
-import { TEMPOS, anotarTempo, iniciarTempos } from '@/lib/supabase/paginar';
 import { Notice } from '@/components/admin/Notice';
 import { UsuariosTable, type UsuarioRow } from '@/components/admin/UsuariosTable';
 
@@ -21,17 +21,15 @@ export const dynamic = 'force-dynamic';
 export default async function UsuariosPage() {
   await requireRole('admin');
 
-  const t0 = iniciarTempos();
-  const medir = <T,>(nome: string, p: Promise<T>) => p.then((v) => (anotarTempo(`TOTAL ${nome} ${Date.now() - t0}ms`), v));
-  const [users, uso, testePaywall, perfis, consultoras] = await Promise.all([
+  const [users, uso, testePaywall, perfis, consultoras, apagadas] = await Promise.all([
     // Ao vivo (sem o cache de 10 min): entrou na tela, vê o número de agora.
-    medir('usuarios', fetchAppUsersAoVivo()),
-    medir('uso', fetchUsoPorUsuario({ aoVivo: true })),
-    medir('teste', fetchGrupoTestePorUsuario()),
-    medir('perfis', listPerfis().catch(() => [])),
-    medir('consultoras', listConsultoras().catch(() => [])),
+    fetchAppUsersAoVivo(),
+    fetchUsoPorUsuario({ aoVivo: true }),
+    fetchGrupoTestePorUsuario(),
+    listPerfis().catch(() => []),
+    listConsultoras().catch(() => []),
+    fetchContasApagadas(),
   ]);
-  const tempos = TEMPOS.join(' | ');
   // Quem trouxe a conta (link ou código): nome do parceiro pelo código e da
   // consultora pelo id. Se tiver os dois, vale o registro mais antigo.
   const parceiroPorCodigo = new Map(
@@ -45,7 +43,8 @@ export default async function UsuariosPage() {
     return cons ?? parc;
   };
   const charts = buildUsuariosCharts(users);
-  const conversao = taxaConversaoNascidos(users);
+  // Contas apagadas seguem na taxa (base = todas que já vieram).
+  const conversao = taxaConversaoNascidos([...users, ...apagadas]);
 
   const rows: UsuarioRow[] = users.map((u) => {
     const m = uso.get(u.id);
@@ -95,7 +94,6 @@ export default async function UsuariosPage() {
 
   return (
     <div>
-      <div id="painel-tempos" hidden data-tempos={tempos} />
       <PageHeader
         title="Usuários ativos"
         subtitle="Todos os usuários do app, status da conta e atividade. Selecione para excluir — a exclusão pede sua senha e é definitiva."
@@ -113,6 +111,7 @@ export default async function UsuariosPage() {
         usuariosPorDia={charts.usuariosPorDia}
         usuariosPorMes={charts.usuariosPorMes}
         conversao={{ valor: `${conversao.taxa.toFixed(1)}%`, hint: taxaConversaoHint(conversao) }}
+        apagadas={apagadas.length}
       />
     </div>
   );

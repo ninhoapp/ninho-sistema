@@ -26,7 +26,7 @@ import { FunilBDSecao } from '@/components/admin/FunilBD';
 import { fetchTesteBD } from '@/lib/teste-bd';
 import { fetchFunilD } from '@/lib/funil-d';
 import { FunilDSecao } from '@/components/admin/FunilDSecao';
-import { fetchAppUsersTodos } from '@/lib/app-users';
+import { fetchAppUsersTodos, fetchContasApagadas } from '@/lib/app-users';
 import { conversaoPorDiaDeDecisao } from '@/lib/metrics';
 import { somarConversao, ultimasQuinzenas } from '@/lib/quinzenas';
 
@@ -441,15 +441,16 @@ async function TesteBD() {
 
 /** Efetividade do D (dono, 12/12/2026): o B parou e a tela passou a medir o D. */
 async function EfetividadeD() {
-  let dados: [Awaited<ReturnType<typeof fetchFunilD>>, Awaited<ReturnType<typeof fetchAppUsersTodos>>];
+  let dados: [Awaited<ReturnType<typeof fetchFunilD>>, Awaited<ReturnType<typeof fetchAppUsersTodos>>, Awaited<ReturnType<typeof fetchContasApagadas>>];
   try {
-    dados = await Promise.all([fetchFunilD(), fetchAppUsersTodos()]);
+    dados = await Promise.all([fetchFunilD(), fetchAppUsersTodos(), fetchContasApagadas()]);
   } catch (e) {
     return <ErroParte parte="o funil do D" e={e} />;
   }
-  const [d, users] = dados;
+  const [d, users, apagadas] = dados;
   const hoje = hojeDubai();
-  const dias = conversaoPorDiaDeDecisao(users);
+  // Contas apagadas seguem na taxa (base = todas que já vieram).
+  const dias = conversaoPorDiaDeDecisao([...users, ...apagadas]);
   const quinzenas = ultimasQuinzenas(hoje, 3).map((q) => ({ ...q, ...somarConversao(dias, q) }));
   return <FunilDSecao d={d} quinzenas={quinzenas} hoje={hoje} />;
 }

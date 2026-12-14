@@ -1,6 +1,6 @@
 import { requireRole } from '@/lib/auth/guard';
 import { listCosts, listPerfis, listOutcomes } from '@/lib/painel/store';
-import { fetchAppUsersAoVivo, fetchUsoPorUsuario } from '@/lib/app-users';
+import { fetchAppUsersAoVivo, fetchContasApagadas, fetchUsoPorUsuario } from '@/lib/app-users';
 import { fetchGrupoTestePorUsuario } from '@/lib/teste-paywall';
 import {
   buildOverview,
@@ -65,13 +65,14 @@ export default async function FaturamentoPage(props: { searchParams: Promise<{ m
   await requireRole('admin');
   const mes = mesValido(searchParams.mes);
 
-  const [users, custos, perfis, outcomes, grupoTeste, uso] = await Promise.all([
+  const [users, custos, perfis, outcomes, grupoTeste, uso, apagadas] = await Promise.all([
     fetchAppUsersAoVivo(),
     listCosts(),
     listPerfis(),
     listOutcomes(),
     fetchGrupoTestePorUsuario(),
     fetchUsoPorUsuario(),
+    fetchContasApagadas(),
   ]);
   // Líquido REAL (dono, 28/11/2026): cada conta com o fator da loja dela —
   // Apple tira imposto + 15% (chega 74,3%); Google, por ora, 85%. Ver
@@ -87,7 +88,8 @@ export default async function FaturamentoPage(props: { searchParams: Promise<{ m
   const custosAteHoje = custos.filter((c) => c.ref_month.slice(0, 7) <= mesAtual);
   const cacMes = custoAquisicao(custos, users, mes);
   const cacTodo = custoAquisicao(custosAteHoje, users);
-  const conversao = taxaConversaoNascidos(users);
+  // Contas apagadas seguem na taxa (base = todas que já vieram).
+  const conversao = taxaConversaoNascidos([...users, ...apagadas]);
   const repasses = buildRepasses(perfis, users, outcomes);
 
   // REGIME DE CAIXA: o que a loja cobrou NESTE mês. O anual entra inteiro no

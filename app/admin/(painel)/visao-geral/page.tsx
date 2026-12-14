@@ -1,5 +1,5 @@
 import { requireRole } from '@/lib/auth/guard';
-import { fetchAppUsersAoVivo, fetchUsoPorUsuario, appDbConfigured } from '@/lib/app-users';
+import { fetchAppUsersAoVivo, fetchContasApagadas, fetchUsoPorUsuario, appDbConfigured } from '@/lib/app-users';
 import { listCosts } from '@/lib/painel/store';
 import { aedParaBrl, formatAED } from '@/lib/cambio';
 import {
@@ -41,7 +41,12 @@ export default async function VisaoGeralPage() {
   const agora = Date.now();
   const cutoff = agora - PERIODO_MS;
 
-  const [users, custos, uso] = await Promise.all([fetchAppUsersAoVivo(), listCosts(), fetchUsoPorUsuario()]);
+  const [users, custos, uso, apagadas] = await Promise.all([
+    fetchAppUsersAoVivo(),
+    listCosts(),
+    fetchUsoPorUsuario(),
+    fetchContasApagadas(),
+  ]);
 
   const m = buildOverview(users);
   const mAntes = buildOverviewAt(users, cutoff);
@@ -57,8 +62,9 @@ export default async function VisaoGeralPage() {
   const concluiram = users.filter((u) => (uso.get(u.id)?.bebes ?? 0) > 0).length;
   const jaAssinaram = users.filter((u) => u.assinouEm || isPagante(u) || isChurn(u)).length;
   const pagantesSemCobranca = users.filter((u) => isPagante(u) && !u.assinouEm).length;
-  const conversao = taxaConversaoNascidos(users);
-  const conversaoPorDia = conversaoPorDiaDeDecisao(users);
+  // Contas apagadas seguem na taxa (base = todas que já vieram).
+  const conversao = taxaConversaoNascidos([...users, ...apagadas]);
+  const conversaoPorDia = conversaoPorDiaDeDecisao([...users, ...apagadas]);
   const hojeDubai = new Date(agora).toLocaleDateString('en-CA', { timeZone: 'Asia/Dubai' });
 
   // Cadastros e novos assinantes por dia nos últimos 7 dias — ritmo de crescimento.
@@ -107,9 +113,18 @@ export default async function VisaoGeralPage() {
         </Notice>
       )}
 
-      <section className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
+      <section className="grid grid-cols-2 gap-4 md:grid-cols-4 lg:grid-cols-7">
+        {/* Dois totais (dono, 14/12/2026): contas apagadas saem do "hoje" mas
+            continuam no "já vieram", que é a base da taxa de conversão. */}
         <StatCard
-          label="Usuários"
+          label="Já vieram"
+          value={m.totalUsuarios + apagadas.length}
+          icon={<IconUsers />}
+          hint={apagadas.length > 0 ? `${apagadas.length} já apagadas` : 'Todas as contas até hoje'}
+          compactHint
+        />
+        <StatCard
+          label="Usuários hoje"
           value={m.totalUsuarios}
           icon={<IconUsers />}
           trend={{ pct: pctChange(m.totalUsuarios, mAntes.totalUsuarios) }}
