@@ -821,7 +821,7 @@ interface ApagadaRow {
   current_period_end: string | null;
   teste_loja_ate: string | null;
   assinou_em: string | null;
-  coberto_por: string | null;
+  herdado: boolean;
 }
 
 /**
@@ -840,7 +840,7 @@ export const fetchContasApagadas = cache(async (): Promise<AppUser[]> => {
     painelDb()
       .from('contas_apagadas')
       .select(
-        'profile_id,criada_em,apagada_em,email_md5,nascimento,estado,plan,trial_ends_at,current_period_end,teste_loja_ate,assinou_em,coberto_por',
+        'profile_id,criada_em,apagada_em,email_md5,nascimento,estado,plan,trial_ends_at,current_period_end,teste_loja_ate,assinou_em,herdado',
       )
       .order('profile_id')
       .range(de, ate),
@@ -856,7 +856,12 @@ export const fetchContasApagadas = cache(async (): Promise<AppUser[]> => {
         plan_interval: null,
         trial_ends_at: r.trial_ends_at,
         current_period_end: r.current_period_end,
-        estado: r.estado ?? 'free',
+        // A linha é um retrato do dia em que apagou: quem se apagou no meio
+        // do teste vira "teste vencido" quando a data passa, igual à view.
+        estado:
+          r.estado === 'trial_ativo' && r.trial_ends_at && new Date(r.trial_ends_at).getTime() <= Date.now()
+            ? 'trial_expirado'
+            : (r.estado ?? 'free'),
         teste_loja_ate: r.teste_loja_ate,
       };
       const teste = ajustarTesteLoja(e, corrigirChurnPorData(e), r.assinou_em);
@@ -877,12 +882,13 @@ export const fetchContasApagadas = cache(async (): Promise<AppUser[]> => {
         planIntervalEfetivo: null,
         trialEndsAtEfetivo: r.trial_ends_at,
         currentPeriodEndEfetivo: r.current_period_end,
-        herdadoDe: r.coberto_por,
+        // Só importa se tem ou não (classeConversao); o nome não é guardado.
+        herdadoDe: r.herdado ? '(conta apagada)' : null,
         birthDate: r.nascimento,
         assinouEm: teste.assinouEm,
         ofertaUnica: false,
         emTesteLoja: teste.emTesteLoja,
-        cancelouTesteLoja: teste.cancelouTesteLoja === true && !r.coberto_por,
+        cancelouTesteLoja: teste.cancelouTesteLoja === true && !r.herdado,
         testeLojaAte: r.teste_loja_ate,
         contaDoDono: false,
         origem: resolverOrigem(false, null, null, null),
