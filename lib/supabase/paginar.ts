@@ -20,6 +20,8 @@ export async function lerTudo<T>(
 ): Promise<{ data: T[]; error: { message: string } | null }> {
   const out: T[] = [];
   const tam = 1000;
+  const t0 = Date.now();
+  const fim = () => anotarTempo(`${nome} ${Date.now() - t0}ms ${out.length}`);
   // A 1ª página sozinha: tabela pequena (a maioria) custa um pedido só.
   const primeira = await pagina(0, tam - 1);
   if (primeira.error) {
@@ -27,7 +29,7 @@ export async function lerTudo<T>(
     return { data: out, error: primeira.error };
   }
   out.push(...(primeira.data ?? []));
-  if (!primeira.data || primeira.data.length < tam) return { data: out, error: null };
+  if (!primeira.data || primeira.data.length < tam) return (fim(), { data: out, error: null });
   for (let de = tam; de < 500_000; de += tam * EM_PARALELO) {
     // Pede uma leva de páginas juntas; a ordem estável garante que cada linha
     // cai numa página só. Para na primeira página incompleta.
@@ -40,8 +42,19 @@ export async function lerTudo<T>(
         return { data: out, error };
       }
       out.push(...(data ?? []));
-      if (!data || data.length < tam) return { data: out, error: null };
+      if (!data || data.length < tam) return (fim(), { data: out, error: null });
     }
   }
   return { data: out, error: null };
+}
+
+// MEDIÇÃO PROVISÓRIA (14/12/2026) — sai no próximo commit.
+export const TEMPOS: string[] = [];
+export function anotarTempo(t: string) {
+  TEMPOS.push(t);
+  if (TEMPOS.length > 80) TEMPOS.splice(0, TEMPOS.length - 80);
+}
+export function iniciarTempos(): number {
+  TEMPOS.length = 0;
+  return Date.now();
 }
