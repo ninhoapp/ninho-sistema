@@ -12,6 +12,7 @@ import { paisDoFuso, paisDoIso } from '@/lib/pais';
 import { listPerfis } from '@/lib/painel/store';
 import { listConsultoras } from '@/lib/consultoras';
 import { PageHeader } from '@/components/admin/PageHeader';
+import { TEMPOS, anotarTempo } from '@/lib/supabase/paginar';
 import { Notice } from '@/components/admin/Notice';
 import { UsuariosTable, type UsuarioRow } from '@/components/admin/UsuariosTable';
 
@@ -20,14 +21,18 @@ export const dynamic = 'force-dynamic';
 export default async function UsuariosPage() {
   await requireRole('admin');
 
+  TEMPOS.length = 0;
+  const t0 = Date.now();
+  const medir = <T,>(nome: string, p: Promise<T>) => p.then((v) => (anotarTempo(`TOTAL ${nome} ${Date.now() - t0}ms`), v));
   const [users, uso, testePaywall, perfis, consultoras] = await Promise.all([
     // Ao vivo (sem o cache de 10 min): entrou na tela, vê o número de agora.
-    fetchAppUsersAoVivo(),
-    fetchUsoPorUsuario({ aoVivo: true }),
-    fetchGrupoTestePorUsuario(),
-    listPerfis().catch(() => []),
-    listConsultoras().catch(() => []),
+    medir('usuarios', fetchAppUsersAoVivo()),
+    medir('uso', fetchUsoPorUsuario({ aoVivo: true })),
+    medir('teste', fetchGrupoTestePorUsuario()),
+    medir('perfis', listPerfis().catch(() => [])),
+    medir('consultoras', listConsultoras().catch(() => [])),
   ]);
+  const tempos = TEMPOS.join(' | ');
   // Quem trouxe a conta (link ou código): nome do parceiro pelo código e da
   // consultora pelo id. Se tiver os dois, vale o registro mais antigo.
   const parceiroPorCodigo = new Map(

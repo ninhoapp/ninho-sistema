@@ -27,6 +27,15 @@ export async function lerTudo<T>(
     if (!data || data.length < tam) break;
   }
   // Tempo de cada leitura nos logs da Vercel (lentidão de Usuários ativos, 14/12/2026).
-  console.log(`[painel:tempo] ${nome} ${Date.now() - t0}ms ${out.length} linhas`);
+  anotarTempo(`${nome} ${Date.now() - t0}ms ${out.length} linhas`);
   return { data: out, error: null };
+}
+
+/** Tempos das leituras da última visita (medição da lentidão, 14/12/2026).
+ *  Usuários ativos escreve isto num campo escondido para o admin ler. */
+export const TEMPOS: string[] = [];
+export function anotarTempo(t: string) {
+  console.log(`[painel:tempo] ${t}`);
+  TEMPOS.push(t);
+  if (TEMPOS.length > 80) TEMPOS.splice(0, TEMPOS.length - 80);
 }
