@@ -11,7 +11,7 @@
  * nunca entram nela.
  */
 import { NextRequest, NextResponse } from 'next/server';
-import { ipDe, ipHashesParaLeitura, ultimoToqueAproximado } from '@/lib/atribuicao';
+import { ipDe, ipHashesParaLeitura } from '@/lib/atribuicao';
 import { painelDb } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
@@ -37,7 +37,6 @@ export async function POST(req: NextRequest) {
     // pessoa tocou no link de uma consultora, parceiro ou amiga, não é
     // convite — o cadastro segue com a indicação, sem a caixa do convite.
     let ultimo: { landed: string; promo_code: string } | null = null;
-    let via = 'ip';
     if (hashes.length > 0) {
       const { data, error } = await sb
         .from('link_clicks')
@@ -52,14 +51,13 @@ export async function POST(req: NextRequest) {
       if (error) console.warn('[convite/match]', error.message);
       ultimo = (data as { landed: string; promo_code: string } | null) ?? null;
     }
-    // 00145: IP mudou (Retransmissão Privada do Safari, Wi-Fi ↔ 4G): o último
-    // toque do mesmo aparelho e região. O app ainda pergunta antes de vincular.
-    if (!ultimo) {
-      ultimo = await ultimoToqueAproximado(sb, req.headers, req.headers.get('user-agent') || '');
-      via = 'aproximado';
-    }
+    // Segurança (14/12/2026, mural 244, OK do dono): convite casa SÓ pelo IP
+    // exato. O casamento aproximado (mesmo tipo de aparelho e mesma região,
+    // 00145) entregava o código a um estranho com VPN na mesma região, que
+    // virava cuidador do bebê. Quem trocou de rede digita o código de 6 letras
+    // que a página /f/<código> mostra, ou toca em "Já tenho o Ninho".
     const codigo = ultimo?.landed === 'convite' ? ultimo.promo_code : null;
-    console.log('[convite/match]', codigo ? `casou (${via})` : ultimo ? `último toque não é convite (${ultimo.landed})` : 'nada');
+    console.log('[convite/match]', codigo ? 'casou (ip)' : ultimo ? `último toque não é convite (${ultimo.landed})` : 'nada');
     return NextResponse.json({ codigo }, { headers: CORS });
   } catch (e) {
     console.warn('[convite/match]', e);
