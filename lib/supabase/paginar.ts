@@ -16,6 +16,7 @@ export async function lerTudo<T>(
 ): Promise<{ data: T[]; error: { message: string } | null }> {
   const out: T[] = [];
   const tam = 1000;
+  const t0 = Date.now();
   for (let de = 0; de < 500_000; de += tam) {
     const { data, error } = await pagina(de, de + tam - 1);
     if (error) {
@@ -25,5 +26,7 @@ export async function lerTudo<T>(
     out.push(...(data ?? []));
     if (!data || data.length < tam) break;
   }
+  // Tempo de cada leitura nos logs da Vercel (lentidão de Usuários ativos, 14/12/2026).
+  console.log(`[painel:tempo] ${nome} ${Date.now() - t0}ms ${out.length} linhas`);
   return { data: out, error: null };
 }

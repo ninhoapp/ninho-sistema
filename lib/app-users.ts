@@ -749,7 +749,9 @@ interface UsoRow {
  */
 async function lerUsoRowsAgora(): Promise<UsoRow[]> {
   const sb = appDb();
+  const t0 = Date.now();
   const json = await sb.rpc('get_uso_por_usuario_json');
+  console.log(`[painel:tempo] get_uso_por_usuario_json ${Date.now() - t0}ms ${Array.isArray(json.data) ? json.data.length : 'erro'} linhas`);
   if (!json.error && Array.isArray(json.data)) return json.data as UsoRow[];
   const { data, error } = await lerTudo<UsoRow>('get_uso_por_usuario', (de, ate) =>
     sb.rpc('get_uso_por_usuario').order('profile_id').range(de, ate),
