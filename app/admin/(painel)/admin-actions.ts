@@ -58,9 +58,26 @@ function num(v: FormDataEntryValue | null): number {
   return Number.isFinite(n) ? n : 0;
 }
 
+/**
+ * Confere a senha de quem está logado. Devolve o erro, ou null se conferiu.
+ *
+ * Criar um administrador e redefinir a senha de um administrador pedem a
+ * senha, pelo mesmo motivo da exclusão de usuários e da mudança de trial
+ * (revisão de segurança, 26/12/2026): sem isso, um painel esquecido aberto
+ * criava um admin novo com senha conhecida, ou trocava a senha do admin, e
+ * com ela passava por cima das confirmações que pedem senha.
+ */
+async function senhaDoLogadoConfere(sub: string, senha: string): Promise<string | null> {
+  if (!senha) return 'Informe sua senha para confirmar.';
+  const eu = await getPerfil(sub);
+  if (!eu) return 'Sessão inválida. Entre novamente.';
+  if (!verifyPassword(senha, eu.password_hash)) return 'Senha incorreta. Nada foi alterado.';
+  return null;
+}
+
 // ── Perfis ────────────────────────────────────────────────
 export async function criarPerfil(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  await requireRole('admin');
+  const session = await requireRole('admin');
 
   const username = String(fd.get('username') || '').trim();
   const display_name = String(fd.get('display_name') || '').trim();
@@ -76,6 +93,10 @@ export async function criarPerfil(_prev: ActionState, fd: FormData): Promise<Act
   const password = digitada || senhaAleatoria();
   const provisoria = role !== 'admin' || !digitada;
   if (role !== 'admin' && role !== 'conversor' && role !== 'influencer') return { error: 'Papel inválido.' };
+  if (role === 'admin') {
+    const erroSenha = await senhaDoLogadoConfere(session.sub, String(fd.get('senha_admin') || ''));
+    if (erroSenha) return { error: erroSenha };
+  }
   const promo_code = role === 'influencer' ? normalizarCodigo(String(fd.get('promo_code') || '')) : null;
   if (role === 'influencer') {
     if (!promo_code) return { error: 'O parceiro precisa de um código (ex.: MARIANA). Ele vira o link /r/mariana.' };
@@ -142,11 +163,20 @@ export async function salvarPerfil(_prev: ActionState, fd: FormData): Promise<Ac
 }
 
 export async function resetarSenha(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  await requireRole('admin');
+  const session = await requireRole('admin');
   const id = String(fd.get('id') || '');
   const digitada = String(fd.get('nova') || '');
   const alvo = await getPerfil(id);
   if (!alvo) return { error: 'Perfil não encontrado.' };
+  // A própria senha se troca em Minha conta, que pede a senha atual. Aqui ela
+  // era trocada sem pedir nada (e, em branco, virava uma senha aleatória que
+  // derrubava a própria sessão). A de outro administrador pede a senha de
+  // quem está logado.
+  if (alvo.id === session.sub) return { error: 'Para trocar a sua senha, use Minha conta.' };
+  if (alvo.role === 'admin') {
+    const erroSenha = await senhaDoLogadoConfere(session.sub, String(fd.get('senha_admin') || ''));
+    if (erroSenha) return { error: erroSenha };
+  }
   if (digitada) {
     const fraca = erroSenhaFraca(digitada, [alvo.username, alvo.display_name, alvo.email]);
     if (fraca) return { error: `${fraca} Ou deixe em branco para o painel gerar uma senha forte.` };

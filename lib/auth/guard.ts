@@ -20,6 +20,7 @@
  * │ ou chamar requireSession() explicitamente.                               │
  * └─────────────────────────────────────────────────────────────────────────┘
  */
+import { cache } from 'react';
 import { redirect } from 'next/navigation';
 import { getSession, senhaMudou, type Role, type SessionData } from '@/lib/auth/session';
 
@@ -38,6 +39,11 @@ export async function requireRole(roles: Role | Role[]): Promise<SessionData> {
     // Cada papel cai na sua própria home se tentar acessar outra área.
     redirect('/admin');
   }
+  // Admin: o cookie sozinho não basta (revisão de segurança, 26/12/2026).
+  // Antes só as TELAS conferiam a senha no banco; as ações (excluir, mudar
+  // trial, criar perfil...) aceitavam um cookie copiado por até 7 dias, mesmo
+  // depois de trocar a senha. Agora toda tela e toda ação do admin confere.
+  if (s.role === 'admin') await conferirSenhaDoAdmin(s);
   return s;
 }
 
@@ -78,29 +84,39 @@ export async function requireSessionAtiva(roles?: Role | Role[]): Promise<Sessio
  * não trava por causa do banco). Cookie sem `pv` (emitido antes desta
  * mudança) segue valendo até vencer, em no máximo 7 dias.
  *
- * Limite conhecido: isto roda nas TELAS. As ações do admin continuam conferindo
- * só o cookie (requireRole é chamado em ~90 lugares). Para derrubar na hora
- * TODAS as sessões de todo mundo, troque SESSION_SECRET na Vercel.
+ * Desde 26/12/2026 roda também nas AÇÕES: requireRole chama esta conferência
+ * para o admin. Para derrubar na hora TODAS as sessões de todo mundo, troque
+ * SESSION_SECRET na Vercel.
  */
 export async function conferirSenhaDoAdmin(s: SessionData): Promise<void> {
   if (!s.pv) return;
-  type LinhaPerfil = { password_hash: string; active: boolean; role: Role };
-  // Tipo com nome: `as typeof linha` aqui dentro virava `null` (o TS já
-  // estreitou a variável) e quebrava o build com "never".
-  let linha: LinhaPerfil | null = null;
+  const linha = await lerPerfilDoAdmin(s.sub);
+  if (linha === 'falhou') return;
+  if (!linha || !linha.active || linha.role !== 'admin' || senhaMudou(s, linha.password_hash)) {
+    redirect('/admin/login?erro=sessao');
+  }
+}
+
+// Tipo com nome: `as typeof linha` virava `null` (o TS já estreitou a
+// variável) e quebrava o build com "never".
+type LinhaPerfil = { password_hash: string; active: boolean; role: Role };
+
+/**
+ * Uma leitura por pedido: o layout e a tela (ou a ação) chamam a conferência
+ * no mesmo pedido, e o `cache` do React faz as duas dividirem a mesma
+ * consulta. 'falhou' = o banco não respondeu (não derruba ninguém).
+ */
+const lerPerfilDoAdmin = cache(async (sub: string): Promise<LinhaPerfil | null | 'falhou'> => {
   try {
     const { painelDb } = await import('@/lib/supabase/server');
     const { data, error } = await painelDb()
       .from('perfis')
       .select('password_hash, active, role')
-      .eq('id', s.sub)
+      .eq('id', sub)
       .maybeSingle();
-    if (error) return;
-    linha = data as LinhaPerfil | null;
+    if (error) return 'falhou';
+    return data as LinhaPerfil | null;
   } catch {
-    return;
+    return 'falhou';
   }
-  if (!linha || !linha.active || linha.role !== 'admin' || senhaMudou(s, linha.password_hash)) {
-    redirect('/admin/login?erro=sessao');
-  }
-}
+});

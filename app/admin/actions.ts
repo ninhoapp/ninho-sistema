@@ -20,6 +20,7 @@ import {
   clearSessionCookie,
   getSession,
   homeForRole,
+  senhaMudou,
   versaoDaSenha,
 } from '@/lib/auth/session';
 
@@ -104,6 +105,14 @@ export async function trocarSenhaProvisoria(_prev: ActionState, formData: FormDa
   if (nova !== confirma) return { error: ts.naoConfere };
   const perfil = await getPerfil(session.sub);
   if (!perfil || !perfil.active) return { error: ts.sessaoExpirada };
+  // Esta ação não pede a senha atual, então só vale para quem está com senha
+  // provisória e com o cookie do login mais recente. Sem isso, um cookie de
+  // sessão sozinho trocava a senha de qualquer conta, inclusive a do admin
+  // (revisão de segurança, 26/12/2026). Quem já tem senha própria troca em
+  // Minha conta, que pede a senha atual.
+  if (!perfil.trocar_senha || senhaMudou(session, perfil.password_hash)) {
+    return { error: ts.sessaoExpirada };
+  }
   const fraca = erroSenhaFraca(nova, [perfil.username, perfil.display_name, perfil.email]);
   if (fraca) return { error: fraca };
   if (verifyPassword(nova, perfil.password_hash)) return { error: ts.diferente };

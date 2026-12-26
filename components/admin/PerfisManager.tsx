@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
+import Link from 'next/link';
 import {
   criarPerfil,
   salvarPerfil,
@@ -59,6 +60,21 @@ const ROLE_LABEL: Record<Role, string> = {
   influencer: 'Parceiro',
   consultora: 'Consultora (criada no 1º login pelo app)',
 };
+
+/**
+ * Senha de quem está logado, para confirmar o que cria ou muda um
+ * administrador (o servidor confere: admin-actions.ts).
+ */
+function CampoSuaSenha({ motivo }: { motivo: string }) {
+  return (
+    <label className="text-xs text-ninho-cinza">
+      {motivo} Digite a sua senha do painel para confirmar.
+      <div className="mt-1 max-w-sm">
+        <PasswordInput name="senha_admin" placeholder="Sua senha do painel" autoComplete="current-password" />
+      </div>
+    </label>
+  );
+}
 
 /** Código do parceiro — vira o link /r/<código>. */
 function CampoCodigo({ p }: { p?: Perfil }) {
@@ -207,6 +223,7 @@ function FormNovo() {
       </label>
       {role === 'influencer' && <CampoCodigo />}
       {role !== 'admin' && <CamposComissao key={role} parceiroNovo={role === 'influencer'} />}
+      {role === 'admin' && <CampoSuaSenha motivo="Um administrador vê e muda tudo no painel." />}
       <div>
         <Submit label="Criar perfil" />
       </div>
@@ -282,17 +299,32 @@ function FormEditar({ p, ehVoce }: { p: Perfil; ehVoce: boolean }) {
             </div>
           </form>
 
-          <form action={senhaAction} className="flex flex-col gap-3 border-t border-ninho-borda pt-5">
-            <input type="hidden" name="id" value={p.id} />
-            <h4 className="text-sm font-semibold text-ninho-grafite">Redefinir senha</h4>
-            <Msg state={senhaState} />
-            <div className="max-w-sm">
-              <SenhaForteInput name="nova" placeholder="Em branco = gerar uma senha forte" pessoais={[p.username, p.display_name, p.email]} opcional />
+          {ehVoce ? (
+            // A própria senha se troca em Minha conta, que pede a senha atual.
+            <div className="flex flex-col gap-2 border-t border-ninho-borda pt-5">
+              <h4 className="text-sm font-semibold text-ninho-grafite">Redefinir senha</h4>
+              <p className="text-sm text-ninho-cinza">
+                Para trocar a sua senha, use{' '}
+                <Link href="/admin/conta" className="font-semibold text-ninho-roxo-escuro underline">
+                  Minha conta
+                </Link>
+                .
+              </p>
             </div>
-            <div>
-              <Submit label="Redefinir" />
-            </div>
-          </form>
+          ) : (
+            <form action={senhaAction} className="flex flex-col gap-3 border-t border-ninho-borda pt-5">
+              <input type="hidden" name="id" value={p.id} />
+              <h4 className="text-sm font-semibold text-ninho-grafite">Redefinir senha</h4>
+              <Msg state={senhaState} />
+              <div className="max-w-sm">
+                <SenhaForteInput name="nova" placeholder="Em branco = gerar uma senha forte" pessoais={[p.username, p.display_name, p.email]} opcional />
+              </div>
+              {p.role === 'admin' && <CampoSuaSenha motivo="Esta é a senha de um administrador." />}
+              <div>
+                <Submit label="Redefinir" />
+              </div>
+            </form>
+          )}
 
           {!ehVoce && (
             <form action={removerPerfil} className="border-t border-ninho-borda pt-5">

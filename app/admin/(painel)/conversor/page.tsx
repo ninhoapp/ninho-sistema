@@ -1,4 +1,4 @@
-import { requireRole } from '@/lib/auth/guard';
+import { requireSessionAtiva } from '@/lib/auth/guard';
 import { getPerfil, listOutcomes } from '@/lib/painel/store';
 import { fetchAppUsers } from '@/lib/app-users';
 import { buildConversorLeadSet, whatsappLink } from '@/lib/conversor';
@@ -20,7 +20,9 @@ import { IconCash, IconClock, IconCrown, IconUsers } from '@/components/admin/ic
 export const dynamic = 'force-dynamic';
 
 export default async function ConversorPage() {
-  const session = await requireRole('conversor');
+  // Conversor é gente de fora: confere no banco se o perfil ainda existe e
+  // está ativo, como as outras telas dele (revisão de segurança, 26/12/2026).
+  const session = await requireSessionAtiva('conversor');
   // Tudo em paralelo: nada aqui depende do perfil além do filtro por id, e a
   // sessão já traz esse id.
   const [perfil, users, outcomes] = await Promise.all([
